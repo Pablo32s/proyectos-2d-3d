@@ -96,6 +96,12 @@
     details.adv { margin:6px 0 12px; }
     details.adv summary { cursor:pointer; color:var(--muted); font-size:.84rem; }
     details.adv .row { margin-top:10px; }
+    .pixel-canvas { image-rendering: pixelated; border:1px solid var(--border); border-radius:8px; background:#0b0f14; }
+    .pixel-zoom { width:192px; height:192px; max-width:100%; object-fit:contain; display:block; }
+    .pixel-preview-wrap { display:flex; flex-wrap:wrap; gap:18px; align-items:flex-start; }
+    .pixel-preview-wrap figure { margin:0; }
+    .pixel-preview-wrap figcaption { font-size:.72rem; color:var(--muted); margin-top:4px; }
+    .check-grid { display:flex; flex-wrap:wrap; gap:12px 18px; margin:6px 0 12px; }
   </style>
 </head>
 <body>
@@ -127,6 +133,9 @@
     </button>
     <button class="mode-tab" role="tab" id="tab-game_humanoid" data-mode="game_humanoid" aria-controls="panel-game_humanoid" aria-selected="false">
       <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Game Humanoid
+    </button>
+    <button class="mode-tab" role="tab" id="tab-pixel_art" data-mode="pixel_art" aria-controls="panel-pixel_art" aria-selected="false">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-pixel-art"></use></svg>Pixel Art 2D
     </button>
   </nav>
 
@@ -174,5 +183,161 @@
           <label class="field" style="margin-top:12px;">Generated prompt
             <textarea id="prompt-output" readonly placeholder="Click Build prompt..."></textarea>
           </label>
+          <div class="actions">
+            <button class="btn" type="button" id="btn-copy-prompt-2"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-copy"></use></svg>Copy prompt</button>
+          </div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-creature"></use></svg>2 &middot; Game-ready creature pipeline</h2>
+          <p class="hint">4-view prep &rarr; Hunyuan3D-2mv &rarr; C++ quad retopo &rarr; albedo projection &rarr; Cycles CPU PBR Normal/AO bake &rarr; GLB/FBX. Uses the isolated <code>/api/pro/game-creature</code> endpoint.</p>
+          <div class="placeholder">Use the API or Free studio for the full 3D pipeline; this shell keeps pipelines isolated.</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mode-panel" id="panel-game_humanoid" role="tabpanel" aria-labelledby="tab-game_humanoid" hidden>
+      <div class="card">
+        <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Game Humanoid <span class="pill">Phase B2</span></h2>
+        <p class="hint">Modular humanoid + wardrobe assembly (MPFB2) is reserved for Phase B2. The isolated <code>/api/pro/game-humanoid</code> route returns HTTP 501 until then.</p>
+        <div class="placeholder">Not implemented yet &mdash; reserved for B2.</div>
+      </div>
+    </section>
+
+    <section class="mode-panel" id="panel-pixel_art" role="tabpanel" aria-labelledby="tab-pixel_art" hidden>
+      <div class="mode-grid">
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-pixel-art"></use></svg>Pixel Art 2D &mdash; CPU only (Bloques A + C)</h2>
+          <p class="hint">2D-only pipeline: binary alpha, auto-crop and exact grid snapping (16/32/64/128), palette quantization, optional 1 px outline, procedural <code>idle</code>/<code>walk</code>/<code>run</code>, and <code>spritesheet.png</code> + <code>spritesheet.json</code>. Zero Hunyuan3D, Blender, trimesh or VRAM usage.</p>
+          <form id="pa-form" method="post" enctype="multipart/form-data" action="/api/pro/pixel-art/process">
+            <label class="field">Sprite image (PNG/JPG)
+              <input id="pa-file" name="file" type="file" accept="image/*" required />
+            </label>
+            <div class="row">
+              <label class="field">Resolution
+                <select id="pa-resolution" name="resolution">
+                  <option value="16">16x16</option>
+                  <option value="32">32x32</option>
+                  <option value="64" selected>64x64</option>
+                  <option value="128">128x128</option>
+                </select>
+              </label>
+              <label class="field">Category / pivot
+                <select id="pa-category" name="category">
+                  <option value="character_side">Character side (bottom-center)</option>
+                  <option value="character_topdown">Character top-down (bottom-center)</option>
+                  <option value="item_prop">Item / prop (center)</option>
+                </select>
+              </label>
+            </div>
+            <div class="row">
+              <label class="field">Palette
+                <select id="pa-palette" name="palette">
+                  <option value="adaptive" selected>Adaptive</option>
+                  <option value="pico8">PICO-8 (16)</option>
+                  <option value="gameboy">GameBoy (4)</option>
+                  <option value="endesga32">Endesga 32</option>
+                  <option value="snes">SNES (32)</option>
+                </select>
+              </label>
+              <label class="field">Colors (adaptive)
+                <select id="pa-colors" name="colors">
+                  <option value="8">8</option>
+                  <option value="16">16</option>
+                  <option value="32" selected>32</option>
+                  <option value="64">64</option>
+                </select>
+              </label>
+            </div>
+            <div class="row">
+              <label class="field">Dithering
+                <select id="pa-dithering" name="dithering">
+                  <option value="none" selected>none</option>
+                  <option value="floyd-steinberg">floyd-steinberg</option>
+                  <option value="bayer">bayer</option>
+                </select>
+              </label>
+              <label class="field">Alpha threshold
+                <input id="pa-alpha-threshold" name="alpha_threshold" type="number" min="1" max="255" value="128" />
+              </label>
+            </div>
+            <div class="check-grid">
+              <label class="check"><input id="pa-outline" name="outline" type="checkbox" value="true" />Auto 1 px outline</label>
+              <label class="check"><input id="pa-outline-darkest" name="outline_darkest" type="checkbox" value="true" />Darkest palette tone</label>
+              <label class="check"><input id="pa-remove-bg" name="remove_bg" type="checkbox" value="true" checked />Remove background</label>
+            </div>
+            <div class="check-grid">
+              <label class="check"><input id="pa-anim-idle" type="checkbox" checked />idle (4 fps)</label>
+              <label class="check"><input id="pa-anim-walk" type="checkbox" checked />walk (8 fps)</label>
+              <label class="check"><input id="pa-anim-run" type="checkbox" checked />run (12 fps)</label>
+            </div>
+            <div class="actions">
+              <button class="btn" type="submit" id="pa-process-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-pixel-art"></use></svg>Process Pixel Art</button>
+            </div>
+          </form>
+          <div class="alert" id="pa-alert" role="alert" hidden></div>
+          <div class="progress" id="pa-progress" hidden>
+            <div class="progress-track"><div class="progress-fill" id="pa-progress-fill"></div></div>
+            <div class="progress-meta"><span id="pa-progress-stage">Processing...</span><span>CPU</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-play"></use></svg>Animated preview</h2>
+          <p class="hint">Zoom <code>image-rendering: pixelated</code> and live loop of <code>idle</code> / <code>walk</code> / <code>run</code> before downloading the sheet and JSON manifest.</p>
+          <div class="placeholder" id="pa-empty">Upload a sprite and press Process Pixel Art...</div>
+          <div class="result" id="pa-result" hidden>
+            <div class="pixel-preview-wrap">
+              <figure>
+                <canvas id="pa-preview" class="pixel-canvas pixel-zoom" width="64" height="64" aria-label="Animated pixel art preview"></canvas>
+                <figcaption id="pa-animation-meta">idle</figcaption>
+              </figure>
+              <figure>
+                <img id="pa-base" class="pixel-canvas pixel-zoom" alt="Clean base sprite preview" />
+                <figcaption>sprite_base.png</figcaption>
+              </figure>
+            </div>
+            <label class="field" style="margin-top:12px;">Animation
+              <select id="pa-animation" aria-label="Preview animation"></select>
+            </label>
+            <div class="stats" id="pa-stats"></div>
+            <div class="downloads">
+              <a id="pa-download-base" href="#" download="sprite_base.png"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>sprite_base.png</a>
+              <a id="pa-download-sheet" href="#" download="spritesheet.png"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>spritesheet.png</a>
+              <a id="pa-download-json" href="#" download="spritesheet.json"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>spritesheet.json</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const tabs = Array.from(document.querySelectorAll('.mode-tab'));
+      const panels = Array.from(document.querySelectorAll('.mode-panel'));
+      function activate(mode) {
+        tabs.forEach((tab) => {
+          const selected = tab.dataset.mode === mode;
+          tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+          const panel = document.getElementById('panel-' + tab.dataset.mode);
+          if (panel) panel.hidden = !selected;
+          if (selected && panel) {
+            const frame = panel.querySelector('iframe[data-src]');
+            if (frame && !frame.getAttribute('src')) frame.setAttribute('src', frame.dataset.src);
+          }
+        });
+      }
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => activate(tab.dataset.mode));
+        tab.addEventListener('keydown', (event) => {
+          if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+          const next = (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+          tabs[next].focus();
+          activate(tabs[next].dataset.mode);
+        });
+      });
+      activate('game_creature');
+    })();
+  </script>
+  <script src="/pro-static/pixel_art.js" defer></script>
 </body>
 </html>

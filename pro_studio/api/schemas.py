@@ -99,6 +99,7 @@ class ProHealthResponse(BaseModel):
     free_submodule_ready: bool
     blender_ready: bool
     cpp_retopo_ready: bool
+    pixel_art_ready: bool
     gemini_configured: bool
     free_output_dir: str
     pro_output_dir: str
