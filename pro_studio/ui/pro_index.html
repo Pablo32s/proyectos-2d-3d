@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>studio-3d-pro — Game-Ready Asset Studio</title>
+  <style>
+    :root {
+      --bg: #0d1117; --surface: #161b22; --surface-2: #1c2430; --border: #2b3644;
+      --text: #e6edf3; --muted: #93a1b1; --accent: #3b82f6; --accent-2: #22c55e;
+      --warn: #f59e0b; --danger: #ef4444; --radius: 12px;
+      --shadow: 0 6px 18px rgba(0,0,0,.35);
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif; line-height: 1.45; }
+    .topbar { display:flex; flex-wrap:wrap; gap:16px; justify-content:space-between;
+      align-items:center; padding:18px 24px; border-bottom:1px solid var(--border);
+      background:var(--surface); }
+    .brand { display:flex; align-items:center; gap:12px; }
+    .brand h1 { margin:0; font-size:1.25rem; letter-spacing:.2px; }
+    .brand .sub { margin:2px 0 0; color:var(--muted); font-size:.82rem; }
+    .icon { width:20px; height:20px; flex:0 0 auto; }
+    .badges { display:flex; flex-wrap:wrap; gap:8px; }
+    .badge { font-size:.76rem; padding:5px 10px; border-radius:999px; border:1px solid var(--border);
+      background:var(--surface-2); color:var(--muted); }
+    .badge.ok { color:#86efac; border-color:#14532d; }
+    .badge.off { color:#fca5a5; border-color:#7f1d1d; }
+    .mode-tabs { display:flex; flex-wrap:wrap; gap:8px; padding:16px 24px 0; }
+    .mode-tab { display:inline-flex; align-items:center; gap:8px; padding:10px 16px; cursor:pointer;
+      border-radius:999px; border:1px solid var(--border); background:var(--surface);
+      color:var(--muted); font-size:.9rem; transition:background .18s, color .18s, border-color .18s; }
+    .mode-tab:hover { color:var(--text); border-color:#3d4c60; }
+    .mode-tab:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .mode-tab[aria-selected="true"] { background:var(--accent); border-color:var(--accent); color:#fff;
+      box-shadow:var(--shadow); }
+    main { padding:18px 24px 40px; max-width:1280px; margin:0 auto; }
+    .mode-panel[hidden] { display:none; }
+    .mode-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(340px, 1fr)); gap:18px; }
+    .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius);
+      padding:18px; box-shadow:var(--shadow); }
+    .card h2 { margin:0 0 4px; font-size:1.02rem; display:flex; align-items:center; gap:8px; }
+    .card p.hint { margin:0 0 14px; color:var(--muted); font-size:.82rem; }
+    label.field { display:flex; flex-direction:column; gap:5px; font-size:.8rem; color:var(--muted);
+      margin-bottom:12px; }
+    input, select, textarea { width:100%; background:var(--surface-2); color:var(--text);
+      border:1px solid var(--border); border-radius:8px; padding:9px 10px; font:inherit; font-size:.88rem;
+      transition:border-color .15s, box-shadow .15s; }
+    input:focus-visible, select:focus-visible, textarea:focus-visible {
+      outline:none; border-color:var(--accent); box-shadow:0 0 0 3px rgba(59,130,246,.25); }
+    textarea { resize:vertical; min-height:84px; }
+    .row { display:grid; grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:12px; }
+    .check { display:flex; align-items:center; gap:8px; font-size:.85rem; color:var(--text);
+      margin-bottom:12px; }
+    .check input { width:auto; }
+    button.btn { display:inline-flex; align-items:center; gap:8px; cursor:pointer; border:none;
+      border-radius:8px; padding:10px 16px; font:inherit; font-size:.88rem; font-weight:600;
+      background:var(--accent); color:#fff; transition:filter .15s, transform .1s; }
+    button.btn:hover { filter:brightness(1.1); }
+    button.btn:active { transform:translateY(1px); }
+    button.btn:focus-visible { outline:2px solid #93c5fd; outline-offset:2px; }
+    button.btn:disabled { opacity:.5; cursor:not-allowed; }
+    button.btn.secondary { background:var(--surface-2); color:var(--text); border:1px solid var(--border); }
+    .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; }
+    .alert { margin-top:12px; padding:10px 12px; border-radius:8px; font-size:.84rem;
+      border:1px solid #7f1d1d; background:#1f0f12; color:#fecaca; display:flex; gap:8px; }
+    .alert[hidden] { display:none; }
+    .progress { margin-top:14px; }
+    .progress[hidden] { display:none; }
+    .progress-track { height:8px; border-radius:999px; background:var(--surface-2); overflow:hidden; }
+    .progress-fill { height:100%; width:0%; background:linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition:width .3s; }
+    .progress-meta { display:flex; justify-content:space-between; font-size:.78rem; color:var(--muted);
+      margin-top:6px; gap:12px; }
+    .result { margin-top:16px; }
+    .result[hidden] { display:none; }
+    .stats { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin:12px 0; }
+    .stat { background:var(--surface-2); border:1px solid var(--border); border-radius:8px; padding:9px 11px; }
+    .stat b { display:block; font-size:1rem; }
+    .stat span { font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.4px; }
+    .downloads { display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+    .downloads a { display:inline-flex; align-items:center; gap:6px; padding:8px 12px; border-radius:8px;
+      border:1px solid var(--border); background:var(--surface-2); color:var(--text);
+      text-decoration:none; font-size:.82rem; }
+    .downloads a:hover { border-color:var(--accent); }
+    .textures { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-top:10px; }
+    .textures figure { margin:0; }
+    .textures img { width:100%; border-radius:8px; border:1px solid var(--border); background:#000; }
+    .textures figcaption { font-size:.72rem; color:var(--muted); margin-top:4px; text-align:center; }
+    .embed-frame { width:100%; height:78vh; border:1px solid var(--border); border-radius:var(--radius);
+      background:#fff; }
+    .placeholder { border:1px dashed var(--border); border-radius:var(--radius); padding:28px;
+      text-align:center; color:var(--muted); }
+    .pill { display:inline-block; font-size:.72rem; padding:3px 8px; border-radius:999px;
+      background:rgba(245,158,11,.15); color:#fcd34d; border:1px solid #78350f; margin-left:8px; }
+    details.adv { margin:6px 0 12px; }
+    details.adv summary { cursor:pointer; color:var(--muted); font-size:.84rem; }
+    details.adv .row { margin-top:10px; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-cube"></use></svg>
+      <div>
+        <h1>studio-3d-pro</h1>
+        <p class="sub">Game-ready asset studio for Godot, Unity, Unreal &mdash; Free submodule read-only</p>
+      </div>
+    </div>
+    <div class="badges" aria-live="polite">
+      <span class="badge" id="badge-blender">Blender: checking...</span>
+      <span class="badge" id="badge-retopo">C++ Retopo: checking...</span>
+      <span class="badge" id="badge-free">Free submodule: checking...</span>
+      <span class="badge" id="badge-gemini">Gemini: checking...</span>
+    </div>
+  </header>
+
+  <nav class="mode-tabs" role="tablist" aria-label="Isolated pipeline modes">
+    <button class="mode-tab" role="tab" id="tab-csg" data-mode="csg" aria-controls="panel-csg" aria-selected="false">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-cube"></use></svg>CSG
+    </button>
+    <button class="mode-tab" role="tab" id="tab-organic_print" data-mode="organic_print" aria-controls="panel-organic_print" aria-selected="false">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-print"></use></svg>Organic 3D Print
+    </button>
+    <button class="mode-tab" role="tab" id="tab-game_creature" data-mode="game_creature" aria-controls="panel-game_creature" aria-selected="true">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-creature"></use></svg>Game Creature
+    </button>
+    <button class="mode-tab" role="tab" id="tab-game_humanoid" data-mode="game_humanoid" aria-controls="panel-game_humanoid" aria-selected="false">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Game Humanoid
+    </button>
+  </nav>
+
+  <main>
+    <section class="mode-panel" id="panel-csg" role="tabpanel" aria-labelledby="tab-csg" hidden>
+      <div class="card">
+        <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-cube"></use></svg>CSG &mdash; Free submodule engine</h2>
+        <p class="hint">Exact CAD boolean pieces, keychains and logos with 90&deg; edges (manifold <code>.stl</code>). This isolated tab embeds the Free studio; pick the <strong>CSG</strong> input mode inside it. Free writes only to <code>outputs/free/</code>, never into the submodule.</p>
+        <iframe class="embed-frame" id="frame-csg" title="Free studio — CSG mode" data-src="/free"></iframe>
+      </div>
+    </section>
+
+    <section class="mode-panel" id="panel-organic_print" role="tabpanel" aria-labelledby="tab-organic_print" hidden>
+      <div class="card">
+        <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-print"></use></svg>Organic 3D Print &mdash; Free submodule engine</h2>
+        <p class="hint">High-density collectible figures (3D print) with FDM/SLA profiles, flat base and 4-view Blender projection (<code>.stl</code> / <code>.obj</code> + <code>.blend</code>). Pick the <strong>Impresi&oacute;n 3D</strong> profile inside the embedded Free studio.</p>
+        <iframe class="embed-frame" id="frame-organic_print" title="Free studio — 3D print mode" data-src="/free"></iframe>
+      </div>
+    </section>
+
+    <section class="mode-panel" id="panel-game_creature" role="tabpanel" aria-labelledby="tab-game_creature">
+      <div class="mode-grid">
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>1 &middot; Turnaround prompt (2x2)</h2>
+          <p class="hint">Builds the GAME_READY_SPEC prompt with the pose injected for the chosen entity type. Works offline ($0); Gemini is optional.</p>
+          <div class="row">
+            <label class="field">Entity type
+              <select id="pc-entity">
+                <option value="creature">Creature (criatura)</option>
+                <option value="animal">Animal (quadruped)</option>
+                <option value="prop">Prop / object</option>
+              </select>
+            </label>
+            <label class="field">Style
+              <input id="pc-style" type="text" value="stylized game-ready PBR" maxlength="200" />
+            </label>
+          </div>
+          <label class="field">Description
+            <textarea id="pc-description" maxlength="1000" placeholder="a chunky stone golem with glowing moss"></textarea>
+          </label>
+          <div class="actions">
+            <button class="btn" type="button" id="btn-prompt"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Build prompt</button>
+            <button class="btn secondary" type="button" id="btn-copy-prompt"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-copy"></use></svg>Copy</button>
+          </div>
+          <label class="field" style="margin-top:12px;">Generated prompt
+            <textarea id="prompt-output" readonly placeholder="Click Build prompt..."></textarea>
+          </label>
+</body>
+</html>

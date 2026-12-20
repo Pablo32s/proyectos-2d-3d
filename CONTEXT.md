@@ -9,12 +9,12 @@ Scaffold the private **Pro** repository (`studio-3d-pro`) in this root, consumin
 | Item | State |
 | :--- | :--- |
 | Root working dir | `/home/pabloponce/proyectos-2d-3d` |
-| Pro git repo | Initialized — `main` @ `d559fbe` ("chore: init private Pro parent repo with Free submodule"); **no Git remote configured yet**; root `*.md` specs committed |
+| Pro git repo | Initialized — `main` @ `ad3b3a4`; **private GitHub remote (`origin`) already configured and pushed** (user-confirmed 2026-12-20); active branch `feat/b1-game-ready-pro` (B1 files present in working tree, not yet committed); root `*.md` specs committed |
 | Free checkout | Git submodule at `hunyuan3d-local-studio/` (`.gitmodules` → `https://github.com/Pablo32s/hunyuan3d-local-studio.git`), pinned @ `7a69456` |
 | Free branch | Pinned commit `7a69456` (= `main` and `feat/fix-albedo-hunyuan3d-paint`, pushed to `origin/main`); `desarrollo` @ `0b48933` (6 commits behind); submodule checkout is on branch `feat/fix-albedo-hunyuan3d-paint` |
 | Free working tree | Clean |
-| Pro code (`app_pro.py`, `pro_studio/`, `assets/`, `pro_index.html`) | Does not exist yet |
-| Root `CONTEXT.md` | Created by this audit; currently untracked in the Pro repo (not committed) |
+| Pro code | B1 implemented on `feat/b1-game-ready-pro` (uncommitted working tree): `app_pro.py`, `pro_studio/` (`domain/`, `application/`, `infrastructure/`, `api/`, `ui/pro_index.html`), `assets/{base_meshes,wardrobe}/.gitkeep`, `tests/`, `requirements-pro.txt`; Pro suite 71/71 green |
+| Root `CONTEXT.md` | Committed in `ad3b3a4`; updated 2026-12-20 with remote + real B1 state |
 
 ### Hard Rules
 
@@ -63,7 +63,7 @@ Strict order: finish Bloque A in Free first so Pro inherits it via the submodule
 
 | Step | Spec file at root | Status |
 | :--- | :--- | :--- |
-| **B1** | `B_especificaci_n_de_modo_game_ready_y_arquitectura_pro.md` (= `GAME_READY_SPEC`) | 🟡 **Partial** — Pro repo initialized + Free submodule mounted @ `7a69456` (`d559fbe`); missing: GitHub remote, `app_pro.py`, `pro_studio/`, `assets/`, `pro_index.html`, `game_creature` |
+| **B1** | `B_especificaci_n_de_modo_game_ready_y_arquitectura_pro.md` (= `GAME_READY_SPEC`) | ✅ **Implemented (Fase 1 + Fase 2, uncommitted on `feat/b1-game-ready-pro`)** — private GitHub remote configured & pushed; `app_pro.py` + `pro_studio/` (`domain/`, `application/`, `infrastructure/`, `api/`, `ui/`) with 4 isolated modes and `game_creature` pipeline (4-view prep → Hunyuan3D-2mv → `quad_cpp` → albedo projection → Cycles CPU PBR Normal/AO bake → GLB + optional FBX); `game_humanoid` is a 501 placeholder reserved for B2; **71/71 tests green**. Pending: work-unit commit; real headless Blender bake (T7) not re-run in final verification |
 | **B2** | `B_pro_paso_b2_ensamblador_modular_humanoide_mpfb2.md` (= `PRO_01_HUMANOID_MPFB2_SPEC`) | ❌ **Not started** (prerequisite: B1) |
 | **B3** | `PRO_02_AUTORIG_UNIRIG_SPEC.md` | ❌ **Not started** — spec file not present in repo |
 | (isolated pipeline) | `especificaci_n_m_dulo_pixel_art_pro.md` | ❌ **Not started** — 2D-only module |
@@ -72,11 +72,17 @@ B1 internal order (`GAME_READY_SPEC` §6): Phase 1 create `studio-3d-pro`, mount
 
 ## 5. State of Play
 
-### Pro repo — audit evidence (2026-12-20)
+### Pro repo — B1 state (2026-12-20)
 
-- ✅ `git init` done on `main` @ `d559fbe` ("chore: init private Pro parent repo with Free submodule"): root specs committed, `.gitignore` created, `hunyuan3d-local-studio` registered in `.gitmodules` and pinned at `7a69456`.
-- ⏳ Missing from B1: private GitHub remote, `app_pro.py`, `pro_studio/` (`domain/`, `application/`, `infrastructure/`, `ui/`), `assets/` (`base_meshes/`, `wardrobe/`), `pro_index.html`, and the `game_creature` pipeline.
-- `CONTEXT.md` (this file) is currently untracked in the Pro repo — not committed.
+- ✅ `git init` + initial commits on `main` (`d559fbe`, `ad3b3a4`): root specs, `.gitignore`, `CONTEXT.md`, and Free submodule pinned at `7a69456`.
+- ✅ **Private GitHub remote (`origin`) configured and pushed** (user-confirmed).
+- ✅ Branch `feat/b1-game-ready-pro` holds the B1 implementation (currently uncommitted working tree; Free submodule untouched/clean):
+  - `app_pro.py` + `pro_studio/api/` (`app_factory.py`, `pro_routes.py`, `schemas.py`): FastAPI app composed on top of Free's `create_app()` read-only (outputs/logs redirected to Pro-owned `outputs/free/`), isolated `/api/pro/*` router, `/pro-static`, `/free`, Pro shell at `/`.
+  - `pro_studio/domain/` (immutable VOs, presets, prompt templates, ports, errors), `pro_studio/application/` (DTOs + prompt/game_creature use cases), `pro_studio/infrastructure/` (Free read-only adapters, stdlib Gemini client, Blender runner/albedo/bake adapters, headless `blender_game_creature.py`, B2 `blender_game_humanoid.py` stub), `pro_studio/ui/pro_index.html` + `sprite.svg`.
+  - `assets/base_meshes/`, `assets/wardrobe/` (`.gitkeep` only; content arrives in B2), `requirements-pro.txt` (`-r hunyuan3d-local-studio/requirements.txt`, no extra deps).
+  - `tests/`: **71/71 green** — `test_pro_domain.py`, `test_prompt_templates.py`, `test_game_creature_use_case.py`, `test_infrastructure_adapters.py`, `test_gemini_client.py`, plus new `test_pro_api.py` covering Pro FastAPI routes (`/api/pro/health`, `/presets`, `/progress`, `/generate-prompt`, `/generate-turnaround`, `/game-creature`, `/game-humanoid` 501, `/`, `/free`, `/pro-static`).
+- ⏳ Pending at this stop point: work-unit commit(s) on `feat/b1-game-ready-pro`; real end-to-end headless Blender bake (checklist T7) not executed in this final verification pass.
+- ℹ️ `pytest` is not installed in `~/Hunyuan3D-2/venv`; the suite runs natively with `python -m unittest discover -s tests -v`, or with `pytest` loaded from an isolated `--target` directory (no venv or submodule mutation).
 
 ### Free submodule — audit evidence (2026-12-20)
 
@@ -90,7 +96,7 @@ B1 internal order (`GAME_READY_SPEC` §6): Phase 1 create `studio-3d-pro`, mount
 ⏳ **In Progress:** None — Free working tree is clean.
 
 🛑 **Blockers / open decisions:**
-- Pro repo has no Git remote yet (private GitHub repo pending); `CONTEXT.md` is untracked.
+- B1 changes on `feat/b1-game-ready-pro` are uncommitted (stopped at B1 verification per user instruction; remote `origin` already configured/pushed).
 - `desarrollo` @ `0b48933` is 6 commits behind `main` @ `7a69456`; decide whether to fast-forward/merge `desarrollo` (the submodule is pinned to `7a69456`).
 - A2 and A4 spec files (`FREE_01_*`, `FREE_03_*`) and B3 spec (`PRO_02_*`) do not exist yet; only referenced in the roadmap.
 - A3 roadmap scope still missing: hollowing with drainage + cut with joints (needs `FREE_02_PRINT3D_PREP_SPEC.md` written or scope confirmed).
@@ -113,6 +119,6 @@ B1 internal order (`GAME_READY_SPEC` §6): Phase 1 create `studio-3d-pro`, mount
 
 ## 7. The Next Move (Hand-off)
 
-1. **Finish Bloque B1 scaffold:** commit this `CONTEXT.md`, add the private GitHub remote, then create `app_pro.py` + `pro_studio/` (`domain/`, `application/`, `infrastructure/`, `ui/`) + `assets/`, keeping the submodule pinned at `7a69456` (already mounted by `d559fbe`).
-2. **Implement B1 Phase 2 — `game_creature`:** 4-view prep (`PrepareViewsUseCase`) → `HunyuanEngine` → `quad_cpp` low-poly (`crease_angle_deg = 180.0`) → Blender CPU PBR bake (Normal/AO) → universal `.glb` (pivot `(0,0,0)`), wrapping reused Free adapters in `pro_studio/infrastructure/` without touching the submodule.
+1. **Close out B1:** review and commit the untracked B1 files (`app_pro.py`, `pro_studio/`, `tests/`, `assets/`, `requirements-pro.txt`, `odd/`, updated `CONTEXT.md`) as work-unit commits on `feat/b1-game-ready-pro`; optionally run the real headless Blender bake end-to-end (T7) and a clean `--recurse-submodules` clone check before merging to `main`.
+2. **Then Bloque B2 — `game_humanoid`:** modular MPFB2 humanoid assembler (`B_pro_paso_b2_ensamblador_modular_humanoide_mpfb2.md`); `/api/pro/game-humanoid` is already an isolated 501 placeholder.
 3. **Do not implement A2/A4 from Pro:** `xatlas` UV unwrap + `Real-ESRGAN` upscaling (A2) and `MICA`/`HRN` face reconstruction (A4) belong to Bloque A in the Free repo; their spec files still have to be created. Same for A3's missing hollowing/cut scope. Decide separately whether `desarrollo` catches up to `main` (`7a69456`).

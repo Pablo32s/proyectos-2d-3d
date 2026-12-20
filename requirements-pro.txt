@@ -1,0 +1,3 @@
+# Pro layer runtime: reuses the Free submodule dependency set (read-only install).
+# No extra third-party packages are required; Gemini REST calls use the Python standard library.
+-r hunyuan3d-local-studio/requirements.txt
