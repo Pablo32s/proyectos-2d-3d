@@ -23,10 +23,14 @@ ensure_free_submodule_on_path()
 from studio.infrastructure.web.api import create_app as create_free_app  # noqa: E402
 
 from pro_studio.api.pro_routes import create_pro_router  # noqa: E402
+from pro_studio.api.pixel_art_routes import create_pixel_art_router  # noqa: E402
 from pro_studio.application.use_cases.generate_game_creature import GameCreatureUseCase  # noqa: E402
 from pro_studio.application.use_cases.generate_prompt import (  # noqa: E402
     GeneratePromptUseCase,
     GenerateTurnaroundSheetUseCase,
+)
+from pro_studio.application.use_cases.process_pixel_art import (  # noqa: E402
+    ProcessPixelArtUseCase,
 )
 from pro_studio.infrastructure.free_adapters import (  # noqa: E402
     FreeHunyuanPaintAdapter,
@@ -42,6 +46,19 @@ from pro_studio.infrastructure.game_creature_bake_adapter import BlenderPbrBakeA
 from pro_studio.infrastructure.game_creature_repository import FilesystemGameAssetRepository  # noqa: E402
 from pro_studio.infrastructure.gemini_client import GeminiClient  # noqa: E402
 from pro_studio.infrastructure.logging_config import configure_pro_logger  # noqa: E402
+from pro_studio.infrastructure.pixel_art.bg_remover_adapter import (  # noqa: E402
+    FreeForegroundRemoverAdapter,
+)
+from pro_studio.infrastructure.pixel_art.pixel_art_repository import (  # noqa: E402
+    FilesystemPixelArtRepository,
+)
+from pro_studio.infrastructure.pixel_art.pixel_cleaner import PixelCleaner  # noqa: E402
+from pro_studio.infrastructure.pixel_art.procedural_animator import (  # noqa: E402
+    ProceduralAnimator,
+)
+from pro_studio.infrastructure.pixel_art.spritesheet_packer import (  # noqa: E402
+    SpriteSheetPacker,
+)
 from studio.infrastructure.progress import ProgressTracker  # noqa: E402
 
 UI_DIR: Path = (Path(__file__).resolve().parents[1] / "ui").resolve()
@@ -124,6 +141,15 @@ def create_pro_app(
         image_generator=gemini if gemini.is_configured else None
     )
 
+    pixel_art_uc = ProcessPixelArtUseCase(
+        background_remover=FreeForegroundRemoverAdapter(),
+        cleaner=PixelCleaner(),
+        animator=ProceduralAnimator(),
+        packer=SpriteSheetPacker(),
+        repository=FilesystemPixelArtRepository(resolved_pro_output),
+        progress=progress,
+    )
+
     def _status_provider() -> dict[str, Any]:
         return {
             "status": "ok",
@@ -133,6 +159,7 @@ def create_pro_app(
                 albedo_projector.is_available() and pbr_baker.is_available()
             ),
             "cpp_retopo_ready": bool(retopologizer.is_ready()),
+            "pixel_art_ready": True,
             "gemini_configured": bool(gemini.is_configured),
             "free_output_dir": str(resolved_free_output),
             "pro_output_dir": str(resolved_pro_output),
@@ -147,6 +174,12 @@ def create_pro_app(
             progress=progress,
             logger=pro_logger,
             status_provider=_status_provider,
+        )
+    )
+    app.include_router(
+        create_pixel_art_router(
+            pixel_art_uc=pixel_art_uc,
+            logger=pro_logger,
         )
     )
 
