@@ -1,0 +1,118 @@
+# CONTEXT — studio-3d-pro (Pro repo root)
+
+## 1. Current Mission
+
+Scaffold the private **Pro** repository (`studio-3d-pro`) in this root, consuming the public **Free** repo `hunyuan3d-local-studio/` strictly read-only (Git Submodule), then execute Bloque B (`B1 game_creature` → `B2 game_humanoid` → `B3 AutoRig`) without modifying anything inside the submodule.
+
+## 2. Repo Topology & Hard Rules
+
+| Item | State |
+| :--- | :--- |
+| Root working dir | `/home/pabloponce/proyectos-2d-3d` |
+| Pro git repo | Initialized — `main` @ `d559fbe` ("chore: init private Pro parent repo with Free submodule"); **no Git remote configured yet**; root `*.md` specs committed |
+| Free checkout | Git submodule at `hunyuan3d-local-studio/` (`.gitmodules` → `https://github.com/Pablo32s/hunyuan3d-local-studio.git`), pinned @ `7a69456` |
+| Free branch | Pinned commit `7a69456` (= `main` and `feat/fix-albedo-hunyuan3d-paint`, pushed to `origin/main`); `desarrollo` @ `0b48933` (6 commits behind); submodule checkout is on branch `feat/fix-albedo-hunyuan3d-paint` |
+| Free working tree | Clean |
+| Pro code (`app_pro.py`, `pro_studio/`, `assets/`, `pro_index.html`) | Does not exist yet |
+| Root `CONTEXT.md` | Created by this audit; currently untracked in the Pro repo (not committed) |
+
+### Hard Rules
+
+- **`hunyuan3d-local-studio/` is the public Free submodule: read-only from Pro.** Never edit, format, commit, or move files inside it from the Pro layer. Improvements to shared capabilities are made in the Free repo, then Pro syncs with `git submodule update --remote --merge`.
+- **Never move root `*.md` spec files into `hunyuan3d-local-studio/` without explicit user confirmation.**
+- **Clean Architecture / Hexagonal:** `pro_studio/domain/` (immutable `frozen=True` VOs, Ports, Errors), `pro_studio/application/` (DTOs, Use Cases), `pro_studio/infrastructure/` (concrete adapters). New tool/library = dedicated adapter module (~150–450 lines). Do not grow `api.py`, `app.js`, `setup_blender_projection.py`, `engine_adapter.py`, or `retopo_core.cpp`.
+- **$0 local-only, RTX 3060 12 GB VRAM / 15 GB RAM:** lazy model loading + strict teardown (`del`, `gc.collect()`, `torch.cuda.empty_cache()`, `torch.cuda.ipc_collect()`) before loading the next model. Conflicting dependencies go in a separate `venv` invoked via `subprocess`.
+- **TDD and zero regressions:** keep Free suites green; add mocked unit tests for each new Pro adapter.
+- **Reuse Free adapters via read-only import** (`from studio...`) — never fork or copy them into `pro_studio/`.
+
+## 3. Pipeline Isolation (from `PRO_VISION_GAME_ASSETS.md`)
+
+Never mix pipelines or results: each category has incompatible math, topology, and output formats. Modes with incompatible options never share a single form; the UI separates modes into isolated tabs/forms.
+
+### Pro Operating Modes (`GAME_READY_SPEC`)
+
+| Mode | Source | Use | Output |
+| :--- | :--- | :--- | :--- |
+| `csg` | Free submodule | CAD pieces, keychains, logos, exact 90° edges | manifold `.stl` |
+| `organic_print` | Free submodule | High-density collectible figures (3D print) | `.stl` / `.obj` + `.blend` |
+| `game_creature` | **Pro** | Creatures, monsters, animals, props from 4 AI views | low-poly `.glb` + PBR (Albedo, Normal, AO) |
+| `game_humanoid` | **Pro** | Modular human characters and teams (interchangeable clothing + shared rig) | rigged `.glb` + RGB color masks |
+
+### Isolated Asset Pipelines
+
+- **3D Characters & Clothing (`game_humanoid`):** quads, standard rig (Mixamo / Rigify Game → Mixamo / Unity Humanoid / Godot Skeleton3D compatible), skinning, modular clothing layers, bone sockets, RGB Color-ID masks (R=primary, G=secondary, B=accent). Base Mesh + wardrobe live in `assets/`.
+- **3D Objects / Props (`game_creature`):** optimized low/mid-poly (creature/animal ≈ 10–12k tris, prop ≈ 3–4k tris), simple colliders, PBR textures, universal `.glb` (Y-up, meters, pivot `(0,0,0)`, Normal OpenGL `+Y`).
+- **2D Pixel Art (separate Pro module, `especificaci_n_m_dulo_pixel_art_pro.md`):** strictly 2D, CPU-only (`Pillow` + `NumPy` + lightweight background remover). Indexed palettes, binary alpha, auto-crop/pixel-snap, procedural `idle`/`walk`/`run` animation, `spritesheet.png` + `spritesheet.json`. **Zero 3D coupling:** never instantiate Hunyuan3D, Blender, `trimesh`, or consume 3D VRAM.
+
+Shared base capabilities (shape generation, 4-view prep, retopo, Paint, Blender bridge) come only from the Free submodule through read-only imports; Pro-specific logic lives in `pro_studio/`.
+
+## 4. Execution Order (from `hoja_de_ruta_maestra_free_y_pro.md`)
+
+Strict order: finish Bloque A in Free first so Pro inherits it via the submodule, then run Bloque B in Pro.
+
+### Bloque A — Free (`hunyuan3d-local-studio`)
+
+| Step | Spec | Adds | Status (audit 2026-12-20) |
+| :--- | :--- | :--- | :--- |
+| **A1** | `PAINT_UPGRADE_SPEC` (= root `A_especificaci_n_fase_1_y_2_fix_albedo_hunyuan3d_paint.md`) | `FallbackAlbedo` erosion fix + optional Hunyuan3D-Paint | ✅ **Implemented & committed** (`14cdcc1`, `a8d1bae`, `67e80a3`, `676d526`, `f12da47`; in `main` @ `7a69456`) |
+| **A2** | `FREE_01_UV_AND_UPSCALING_SPEC.md` | C++ UV unwrap with `xatlas` + optional 2x/4x `Real-ESRGAN` upscaling | ❌ **Not started** — spec file absent; no `xatlas`/`Real-ESRGAN` code in repo |
+| **A3** | `FREE_02_PRINT3D_PREP_SPEC.md` | Print prep: flat base, hollowing with drainage, cut with joints (`trimesh` / `PyMeshFix` / `manifold3d`) | 🟡 **Partial** — FDM/SLA profiles + flat base committed in `7a69456`; hollowing/drainage/cut-with-joints NOT implemented |
+| **A4** | `FREE_03_FACE_PRECISION_SPEC.md` | High-precision 3D face reconstruction (`MICA` / `HRN` in isolated `venv`) + Blender fusion | ❌ **Not started** — spec file absent; no `MICA`/`HRN` code in repo |
+
+### Bloque B — Pro (`studio-3d-pro`, private)
+
+| Step | Spec file at root | Status |
+| :--- | :--- | :--- |
+| **B1** | `B_especificaci_n_de_modo_game_ready_y_arquitectura_pro.md` (= `GAME_READY_SPEC`) | 🟡 **Partial** — Pro repo initialized + Free submodule mounted @ `7a69456` (`d559fbe`); missing: GitHub remote, `app_pro.py`, `pro_studio/`, `assets/`, `pro_index.html`, `game_creature` |
+| **B2** | `B_pro_paso_b2_ensamblador_modular_humanoide_mpfb2.md` (= `PRO_01_HUMANOID_MPFB2_SPEC`) | ❌ **Not started** (prerequisite: B1) |
+| **B3** | `PRO_02_AUTORIG_UNIRIG_SPEC.md` | ❌ **Not started** — spec file not present in repo |
+| (isolated pipeline) | `especificaci_n_m_dulo_pixel_art_pro.md` | ❌ **Not started** — 2D-only module |
+
+B1 internal order (`GAME_READY_SPEC` §6): Phase 1 create `studio-3d-pro`, mount submodule, raise `app_pro.py`; Phase 2 `game_creature`; Phase 3 `game_humanoid` (detailed in B2 with MPFB2). B3 adds `UniRig` auto-rigging for non-human creatures.
+
+## 5. State of Play
+
+### Pro repo — audit evidence (2026-12-20)
+
+- ✅ `git init` done on `main` @ `d559fbe` ("chore: init private Pro parent repo with Free submodule"): root specs committed, `.gitignore` created, `hunyuan3d-local-studio` registered in `.gitmodules` and pinned at `7a69456`.
+- ⏳ Missing from B1: private GitHub remote, `app_pro.py`, `pro_studio/` (`domain/`, `application/`, `infrastructure/`, `ui/`), `assets/` (`base_meshes/`, `wardrobe/`), `pro_index.html`, and the `game_creature` pipeline.
+- `CONTEXT.md` (this file) is currently untracked in the Pro repo — not committed.
+
+### Free submodule — audit evidence (2026-12-20)
+
+✅ **Accomplished (committed on `main` @ `7a69456`):**
+- **A1 Phase 1 — Erosion:** pure-NumPy `projection/mesh_graph.py` (`erode_valid_vertex_mask`, `diffuse_colors_along_edges`), `DEFAULT_FALLBACK_ERODE_RINGS = 2` in `projection/config.py`, `FALLBACK_ERODE_RINGS = 2` in `setup_blender_projection.py` + `--fallback-erode-rings` CLI flag, wiring in `projection/vertex_attributes.py`, unit test in `tests/test_blender_image_math.py` (`14cdcc1`).
+- **A1 Phase 2 — Hunyuan3D-Paint:** `TextureMode` (`blender_4view` / `hunyuan_paint`) in `studio/domain/value_objects.py`, `TextureGeneratorPort.paint_mesh` in `studio/domain/ports.py`, `PAINT_MODEL_CONFIG` + `resolve_local_paint_model_path` in `studio/infrastructure/hunyuan/variants.py`, lazy fp16 `HunyuanPaintAdapter` with `enable_model_cpu_offload()` + VRAM/RAM teardown in `paint_adapter.py`, wiring in `dtos.py` / `generate_model.py` / `routes_generation.py` / `schemas.py`, `"Texturizado"` selector in `index.html` + `static/js/` (`app.js` untouched), `tests/test_paint_adapter.py` (`a8d1bae`, `67e80a3`, `676d526`, `f12da47`). Real RTX 3060 benchmarks recorded in submodule `CONTEXT.md` (Gengar `6b2e38d8`, Woman+Dog `1de0a615`, zero OOM).
+- **A3 print profiles + flat base (`7a69456`):** `PrintProfile` / `PrintConfig` VOs in `studio/domain/value_objects.py`, pure `studio/infrastructure/retopo/print_preparer.py` (`prepare_mesh_for_print`: Z_min=0 floor align, non-destructive normals/holes repair, flat elliptical base `Z ∈ [0, base_thickness_mm]` with `0.6 mm` insertion shift, `manifold3d` exact watertight union with concatenation fallback warning, FDM watertight check, SLA density preservation), wiring in `dtos.py` / `generate_model.py` / `web/routes_generation.py` / `web/schemas.py`, UI `"Impresión 3D"` selector + base checkbox in `index.html` + `static/js/` (`app.js` untouched), `tests/test_print_preparer.py` (15 tests). **Gap vs roadmap A3 row:** hollowing with drainage and cut-with-joints are NOT implemented.
+- **Projection tuning (`7a69456`):** `projection/config.py` (`DEFAULT_BIAS_FRONT 1.95 → 1.45`, `DEFAULT_GRAZING_MIN/MAX 0.16/0.38 → 0.28/0.52`), `projection/uv_alignment.py` (2D edge-density guard `0.22 → 0.30`), matching `tests/test_blender_projection.py` assertion, `.gitignore` adds `.atl/` and `.engram/`.
+- Submodule test baseline recorded in its `CONTEXT.md` / ODD logs: `test_app.py` 12/12, fast suite 90/90, `tests/test_print_preparer.py` 15/15, `tests/test_blender_projection.py` 13/13. *(Documented evidence; not re-run during this read-only audit to avoid writing inside the submodule.)*
+
+⏳ **In Progress:** None — Free working tree is clean.
+
+🛑 **Blockers / open decisions:**
+- Pro repo has no Git remote yet (private GitHub repo pending); `CONTEXT.md` is untracked.
+- `desarrollo` @ `0b48933` is 6 commits behind `main` @ `7a69456`; decide whether to fast-forward/merge `desarrollo` (the submodule is pinned to `7a69456`).
+- A2 and A4 spec files (`FREE_01_*`, `FREE_03_*`) and B3 spec (`PRO_02_*`) do not exist yet; only referenced in the roadmap.
+- A3 roadmap scope still missing: hollowing with drainage + cut with joints (needs `FREE_02_PRINT3D_PREP_SPEC.md` written or scope confirmed).
+
+## 6. Reusable Free Adapters for Pro (read-only imports)
+
+| Capability | Free module | Reuse notes |
+| :--- | :--- | :--- |
+| **Background removal / segmentation** (also for Pixel Art 2D) | `studio/infrastructure/vision/segmenter.py` — `LocalForegroundSegmenter` (`ForegroundSegmenterPort`), `extract_foreground_mask`, `decontaminate_alpha_edges`, `compose_on_neutral_gray`; `HunyuanEngine.rembg` in `studio/infrastructure/hunyuan/engine_adapter.py` | The `bg_remover_adapter.py` named in the Pixel Art spec **does not exist** in Free. Use `LocalForegroundSegmenter` and pass a `rembg_fn` (e.g. `hy3dgen.rembg.BackgroundRemover` via `HunyuanEngine.rembg`, or optional local RMBG-2.0/BiRefNet via `STUDIO_LOCAL_SEGMENTER_DIR`). `segmenter.py` top-level imports only `cv2`/`numpy`/`PIL`; `torch` loads lazily inside the optional loader. |
+| **Hunyuan3D-Paint texturing** | `studio/infrastructure/hunyuan/paint_adapter.py` — `HunyuanPaintAdapter` (`TextureGeneratorPort`); `variants.py` — `PAINT_MODEL_CONFIG`, `resolve_local_paint_model_path` | Lazy fp16 + CPU offload + teardown. Reusable for `game_creature` texture step (`GAME_READY_SPEC`: "o Hunyuan3D-Paint si está activo"). |
+| **Hunyuan3D shape generation** | `studio/infrastructure/hunyuan/engine_adapter.py` — `HunyuanEngine`; `variants.py` — `MODEL_VARIANTS` | Base / mini / mv / CSG variants. Top-level imports `torch`/`trimesh`/`PIL`. |
+| **4-view preparation** (split / normalize / delight) | `studio/application/use_cases/prepare_views.py` — `PrepareViewsUseCase`; `vision/{normalizer,delighter,image_loader}.py`; `multiview/{manual_adapter,turnaround_adapter,local_mv_adapter}.py` | 1024×1024 RGBA contract (860 px subject height, 82 px margins), 2×2 turnaround split with 8 px guard. Needed by `game_creature`. |
+| **Headless Blender + projection** | `studio/infrastructure/blender/blender_adapter.py` — `BlenderHeadlessAdapter` (`BlenderExporterPort`), `find_blender_binary`; `setup_blender_projection.py` + `projection/` | `find_blender_binary()` checks `BLENDER_BIN`, `PATH`, `~/.local/bin/blender` (verified Blender 5.2.3 LTS). Subprocess-based, zero VRAM; reuse the same detection + invocation pattern in Pro Blender scripts. |
+| **Retopology** | `studio/infrastructure/retopo/` — `CppRetopoBridge`, `CompositeRetopologizer`, `PyMeshLabCleaner`, `ExternalCliRetopoAdapter`, `mesh_exporter.py` (`polygonal_to_trimesh`, `export_polygonal_mesh`), `scale_normalizer.py` | C++ `libmesh_retopo.so` via `ctypes`. `quad_cpp` low-poly pass for `game_creature` (`crease_angle_deg = 180.0`). |
+| **Print prep** (for `organic_print`) | `studio/infrastructure/retopo/print_preparer.py` — `prepare_mesh_for_print`; VOs `PrintConfig` / `PrintProfile` | Available on `main` @ `7a69456` (flat base + FDM/SLA profiles only). |
+| **Storage / bundle** | `studio/infrastructure/storage/filesystem_repo.py` — `FilesystemModelRepository` (UUID anti-traversal, view bundle, ZIP) | Optional for Pro outputs. |
+| **Domain contracts** | `studio/domain/ports.py`, `value_objects.py`, `errors.py` | `ForegroundSegmenterPort`, `MultiViewSynthesizerPort`, `ShapeGeneratorPort`, `RetopologizerPort`, `ModelRepositoryPort`, `BlenderExporterPort`, `TextureGeneratorPort`. |
+
+**How Pro consumes without dirtying Free:** make the submodule directory importable read-only (e.g., `sys.path.insert(0, str(ROOT / "hunyuan3d-local-studio"))` in `app_pro.py` / package config) and import `studio.*`; if Pro needs a different signature, wrap the adapter inside `pro_studio/infrastructure/`. Never add Pro code, shims, or config files inside `hunyuan3d-local-studio/`.
+
+## 7. The Next Move (Hand-off)
+
+1. **Finish Bloque B1 scaffold:** commit this `CONTEXT.md`, add the private GitHub remote, then create `app_pro.py` + `pro_studio/` (`domain/`, `application/`, `infrastructure/`, `ui/`) + `assets/`, keeping the submodule pinned at `7a69456` (already mounted by `d559fbe`).
+2. **Implement B1 Phase 2 — `game_creature`:** 4-view prep (`PrepareViewsUseCase`) → `HunyuanEngine` → `quad_cpp` low-poly (`crease_angle_deg = 180.0`) → Blender CPU PBR bake (Normal/AO) → universal `.glb` (pivot `(0,0,0)`), wrapping reused Free adapters in `pro_studio/infrastructure/` without touching the submodule.
+3. **Do not implement A2/A4 from Pro:** `xatlas` UV unwrap + `Real-ESRGAN` upscaling (A2) and `MICA`/`HRN` face reconstruction (A4) belong to Bloque A in the Free repo; their spec files still have to be created. Same for A3's missing hollowing/cut scope. Decide separately whether `desarrollo` catches up to `main` (`7a69456`).
