@@ -9,11 +9,11 @@ Scaffold the private **Pro** repository (`studio-3d-pro`) in this root, consumin
 | Item | State |
 | :--- | :--- |
 | Root working dir | `/home/pabloponce/proyectos-2d-3d` |
-| Pro git repo | Initialized — `main` @ `ad3b3a4`; private GitHub remote (`origin`) configured; active branch `feat/pro-remove-bg-tool` |
+| Pro git repo | Initialized — `main` @ `ad3b3a4`; private GitHub remote (`origin`) configured; active branch `feat/pro-humanoid-mpfb2` |
 | Free checkout | Git submodule at `hunyuan3d-local-studio/` (`.gitmodules` → `https://github.com/Pablo32s/hunyuan3d-local-studio.git`), pinned @ `7a69456` |
 | Free branch | Pinned commit `7a69456` (= `main` and `feat/fix-albedo-hunyuan3d-paint`, pushed to `origin/main`); submodule checkout is clean |
-| Pro code | B1 game_creature + Pixel Art Fase 1 (Bloques A + C) + **Remove BG standalone tool** (`pro_studio/application/use_cases/remove_background.py`, `pro_studio/infrastructure/remove_bg_repository.py`, `pro_studio/api/remove_bg_routes.py`, `pro_studio/ui/remove_bg.js`, `tests/test_remove_bg.py`); **104/104 tests green** |
-| Root `CONTEXT.md` | Updated with Remove BG tool state |
+| Pro code | B1 game_creature + Pixel Art Fase 1 (Bloques A + C) + Remove BG standalone tool + **B2 Fase 1 Humanoide Modular (MPFB2)** (`pro_studio/domain/humanoid*.py`, `pro_studio/infrastructure/blender/mpfb2_humanoid_worker.py`, `pro_studio/infrastructure/mpfb2_blender_adapter.py`, `pro_studio/infrastructure/humanoid_repository.py`, `pro_studio/application/humanoid_dtos.py`, `pro_studio/application/use_cases/generate_humanoid.py`, `pro_studio/api/humanoid_*.py`, `pro_studio/ui/humanoid.js`, `tests/test_humanoid.py`); **118/118 tests green** |
+| Root `CONTEXT.md` | Updated with B2 Fase 1 state |
 
 ### Hard Rules
 
@@ -53,7 +53,8 @@ Never mix pipelines or results: each category has incompatible math, topology, a
 | **Bloque B1 (Pro)** | `GAME_READY_SPEC` (`game_creature`) | ✅ Implemented (`71/71 tests green`) |
 | **Pixel Art Fase 1** | `especificaci_n_m_dulo_pixel_art_pro.md` (Bloques A + C) | ✅ **Implemented and tested** (`25/25 tests green` in `tests/test_pixel_art.py`) |
 | **Remove BG Tool** | Standalone tab (`feat/pro-remove-bg-tool`) | ✅ **Implemented and tested** (`8/8 tests green` in `tests/test_remove_bg.py`, total **104/104 tests green**) |
-| **Bloque B2 (Pro)** | `PRO_01_HUMANOID_MPFB2_SPEC` (`game_humanoid`) | ❌ **Not started** (Prerequisite: B1 close-out) |
+| **Bloque B2 Fase 1 (Pro)** | `odd/tasks/b2-humanoide-modular.md` (MPFB2 body + builtin rig + GLB/FBX) | ✅ **Implemented and smoke-tested** (`14/14 tests green` in `tests/test_humanoid.py`, total **118/118 tests green**; real Blender 5.2.3 LTS smoke test passed) |
+| **Bloque B2 Fase 2 (Pro)** | `PRO_01_HUMANOID_MPFB2_SPEC` (wardrobe/hair packs + RGB color masks) | ⏳ **Future / not started** (`POST /api/pro/game-humanoid` stays HTTP 501) |
 
 ## 5. State of Play (Pixel Art Fase 1 MVP)
 
@@ -74,8 +75,16 @@ Never mix pipelines or results: each category has incompatible math, topology, a
   - `pro_studio/ui/pro_index.html` + `pro_studio/ui/remove_bg.js`: independent "Remove BG" tab, pure vanilla JS IIFE, `Auto-crop transparent margins` toggle, checkerboard PNG preview, size stats, and download button.
   - `tests/test_remove_bg.py`: 8 CPU-only tests (AST isolation, full-res soft alpha, `autocrop=true`, empty foreground 400, 400/422 validation, 500 error mapping, filename sanitization & UUID traversal guards, `GET /pro-static/remove_bg.js` HTTP 200 + mounted endpoint).
   - Full suite: **104/104 tests green in 1.167s** (`71` previous + `25` Pixel Art + `8` Remove BG); `node --check pro_studio/ui/remove_bg.js` OK.
-- 🛑 **Stop condition respected:** No commit made, no advancement to B2 (MPFB2), `hunyuan3d-local-studio/` untouched.
+- ✅ **B2 Fase 1 — Humanoide Modular con MPFB2 (`feat/pro-humanoid-mpfb2`):**
+  - Spec: `odd/tasks/b2-humanoide-modular.md` (Fase 1 implementada; Fase 2 de packs de ropa/pelo y máscaras RGB documentada como futuro).
+  - Dominio: `pro_studio/domain/humanoid.py` (`HumanoidMorphology` `0..1` + `height_m` `1.2..2.2`, `HumanoidRigType` con rigs estándar reales de `bl_ext.blender_org.mpfb` más `none`, `HumanoidTargetEngine`: `universal_glb`/`godot`/`unity`, `HumanoidSpec`, `HumanoidMetrics`) y `pro_studio/domain/humanoid_ports.py` (`HumanoidGeneratorPort`, `HumanoidRepositoryPort`).
+  - Infraestructura: `pro_studio/infrastructure/blender/mpfb2_humanoid_worker.py` (invocado **sin** `--factory-startup` para descubrir la extensión `bl_ext.blender_org.mpfb`, chequea `addon_utils.check` antes de `enable`, hornea shape keys con `apply_mix=True`, normaliza cuerpo visible con pies en `Z = 0` y altura exacta `height_m`, aplica `HumanService.add_builtin_rig`, aplica modificador `Hide helpers` preservando `Armature`/pesos, exporta `humanoid.glb` y `humanoid.fbx` opcional, y emite métricas JSON), `pro_studio/infrastructure/mpfb2_blender_adapter.py` (`Mpfb2BlenderAdapter` con `--python-exit-code 1`, timeout configurable, detección de disponibilidad de Blender/MPFB2 y mapeo de errores limpios) y `pro_studio/infrastructure/humanoid_repository.py` (UUID-safe en `outputs/pro/humanoids/<uuid>/`).
+  - Aplicación & API: `pro_studio/application/humanoid_dtos.py`, `pro_studio/application/use_cases/generate_humanoid.py`, `pro_studio/api/humanoid_schemas.py`, `pro_studio/api/humanoid_routes.py` montado en `pro_studio/api/app_factory.py` (`GET /api/pro/humanoid/options` y `POST /api/pro/humanoid/generate`). El placeholder `POST /api/pro/game-humanoid` (HTTP 501) permanece intacto para no romper contratos/tests B1.
+  - UI: pestaña "Humanoid" actualizada en `pro_studio/ui/pro_index.html` y controlador IIFE Vanilla JS `pro_studio/ui/humanoid.js` (sliders de morfología con lectura numérica, selector de rig y motor, checkbox de FBX, disponibilidad/estado/errores, métricas y descargas `.glb`/`.fbx` sin librerías externas).
+  - Tests (`tests/test_humanoid.py`): 14 tests 100% CPU-only con fake de `HumanoidGeneratorPort` (AST isolation cero `bpy`/`torch`/`hy3dgen`/`trimesh`, VOs de dominio, guardas anti-traversal, adaptador subproceso con fake runner, endpoints `GET /options` y `POST /generate` 200/400/422/500/503, `GET /pro-static/humanoid.js` 200, placeholder 501 intacto).
+  - Verificación real: `node --check pro_studio/ui/humanoid.js` OK; suite completa **118/118 tests green in 1.271s** (`104` previos + `14` Humanoid); smoke test real contra Blender 5.2.3 LTS + `bl_ext.blender_org.mpfb` (`game_engine`, `height_m=1.80`): `exit=0`, `humanoid.glb` `933,252` bytes, `verts=13380`, `tris=26756`, `bones=53`, glTF 2.0 válido (`1` mesh, `1` skin, `53` joints, `min_y=0`, `height_y=1.8`), directorio temporal en `/tmp` eliminado.
+- 🛑 **Stop condition respected:** No commit made, `hunyuan3d-local-studio/` untouched.
 
 ## 6. Next Move (Hand-off)
 
-Test the live "Remove BG" tab in `app_pro.py` (Ctrl+Shift+R if cached), review diff on `feat/pro-remove-bg-tool`, and commit when approved. Do not start Bloque B2 (`PRO_01_HUMANOID_MPFB2_SPEC`) until explicitly requested.
+Review diff on `feat/pro-humanoid-mpfb2`, test the live "Humanoid" tab in `app_pro.py` (Ctrl+Shift+R if cached), and commit when approved. Phase 2 (wardrobe/hair packs + RGB team Color-ID masks) remains deferred until explicitly requested.

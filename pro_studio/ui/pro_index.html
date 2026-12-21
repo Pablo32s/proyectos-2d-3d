@@ -114,6 +114,11 @@
     }
     .nobg-preview { display:block; max-width:100%; max-height:360px; width:auto; height:auto;
       margin:0 auto; border:1px solid var(--border); border-radius:8px; object-fit:contain; }
+    .slider-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .slider-head output { font-variant-numeric:tabular-nums; color:var(--text); font-weight:600; font-size:.82rem; }
+    input[type="range"] { padding:4px 0; background:transparent; border:none; box-shadow:none; accent-color:var(--accent); }
+    input[type="range"]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; box-shadow:none; }
+    .hm-status-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
   </style>
 </head>
 <body>
@@ -144,7 +149,7 @@
       <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-creature"></use></svg>Game Creature
     </button>
     <button class="mode-tab" role="tab" id="tab-game_humanoid" data-mode="game_humanoid" aria-controls="panel-game_humanoid" aria-selected="false">
-      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Game Humanoid
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Humanoid
     </button>
     <button class="mode-tab" role="tab" id="tab-pixel_art" data-mode="pixel_art" aria-controls="panel-pixel_art" aria-selected="false">
       <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-pixel-art"></use></svg>Pixel Art 2D
@@ -211,10 +216,89 @@
     </section>
 
     <section class="mode-panel" id="panel-game_humanoid" role="tabpanel" aria-labelledby="tab-game_humanoid" hidden>
-      <div class="card">
-        <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Game Humanoid <span class="pill">Phase B2</span></h2>
-        <p class="hint">Modular humanoid + wardrobe assembly (MPFB2) is reserved for Phase B2. The isolated <code>/api/pro/game-humanoid</code> route returns HTTP 501 until then.</p>
-        <div class="placeholder">Not implemented yet &mdash; reserved for B2.</div>
+      <div class="mode-grid">
+        <div class="card">
+          <div class="hm-status-row">
+            <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Humanoid <span class="pill">B2 Phase 1</span></h2>
+            <span class="badge" id="hm-availability">MPFB2: checking...</span>
+          </div>
+          <p class="hint">Parametric body &amp; built-in MPFB2 rig generated in headless Blender 5.2 (feet grounded at <code>Z = 0</code>, exact metric height). Modular clothing and hair packs are planned for Phase 2.</p>
+          <form id="hm-form">
+            <div class="row">
+              <label class="field">
+                <span class="slider-head"><span>Gender</span><output id="hm-gender-val" for="hm-gender">0.50</output></span>
+                <input id="hm-gender" name="gender" type="range" min="0" max="1" step="0.01" value="0.50" />
+              </label>
+              <label class="field">
+                <span class="slider-head"><span>Age</span><output id="hm-age-val" for="hm-age">0.50</output></span>
+                <input id="hm-age" name="age" type="range" min="0" max="1" step="0.01" value="0.50" />
+              </label>
+            </div>
+            <div class="row">
+              <label class="field">
+                <span class="slider-head"><span>Muscle</span><output id="hm-muscle-val" for="hm-muscle">0.50</output></span>
+                <input id="hm-muscle" name="muscle" type="range" min="0" max="1" step="0.01" value="0.50" />
+              </label>
+              <label class="field">
+                <span class="slider-head"><span>Weight</span><output id="hm-weight-val" for="hm-weight">0.50</output></span>
+                <input id="hm-weight" name="weight" type="range" min="0" max="1" step="0.01" value="0.50" />
+              </label>
+            </div>
+            <div class="row">
+              <label class="field">
+                <span class="slider-head"><span>Proportions</span><output id="hm-proportions-val" for="hm-proportions">0.50</output></span>
+                <input id="hm-proportions" name="proportions" type="range" min="0" max="1" step="0.01" value="0.50" />
+              </label>
+              <label class="field">
+                <span class="slider-head"><span>Height (m)</span><output id="hm-height_m-val" for="hm-height_m">1.75 m</output></span>
+                <input id="hm-height_m" name="height_m" type="range" min="1.2" max="2.2" step="0.01" value="1.75" />
+              </label>
+            </div>
+            <div class="row">
+              <label class="field">Rig type
+                <select id="hm-rig" name="rig_type">
+                  <option value="game_engine" selected>Game Engine (53 bones)</option>
+                  <option value="mixamo">Mixamo</option>
+                  <option value="default">MPFB2 Default</option>
+                  <option value="none">No rig (mesh only)</option>
+                </select>
+              </label>
+              <label class="field">Target engine
+                <select id="hm-engine" name="target_engine">
+                  <option value="universal_glb" selected>universal_glb</option>
+                  <option value="godot">godot</option>
+                  <option value="unity">unity</option>
+                </select>
+              </label>
+            </div>
+            <label class="check">
+              <input id="hm-export-fbx" name="export_fbx" type="checkbox" />
+              Also export FBX (<code>humanoid.fbx</code>)
+            </label>
+            <div class="actions">
+              <button class="btn" type="submit" id="hm-generate-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Generate Humanoid</button>
+              <button class="btn secondary" type="button" id="hm-reset-btn">Reset sliders</button>
+            </div>
+          </form>
+          <div class="alert" id="hm-alert" role="alert" hidden></div>
+          <div class="progress" id="hm-progress" hidden>
+            <div class="progress-track"><div class="progress-fill" id="hm-progress-fill"></div></div>
+            <div class="progress-meta"><span id="hm-progress-stage">Generating in Blender + MPFB2...</span><span>CPU</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-check"></use></svg>Export metrics &amp; downloads</h2>
+          <p class="hint">Generated files are stored under <code>outputs/pro/humanoids/&lt;uuid&gt;/</code>. Download the universal <code>.glb</code> (and optional <code>.fbx</code>) ready for Godot, Unity, or Blender inspection.</p>
+          <div class="placeholder" id="hm-empty">Adjust morphology sliders, pick a rig, and press Generate Humanoid...</div>
+          <div class="result" id="hm-result" hidden>
+            <div class="stats" id="hm-stats"></div>
+            <div class="downloads">
+              <a id="hm-download-glb" href="#" download="humanoid.glb"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>humanoid.glb</a>
+              <a id="hm-download-fbx" href="#" download="humanoid.fbx" hidden><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>humanoid.fbx</a>
+            </div>
+            <p class="hint" id="hm-asset-meta" style="margin-top:8px;"></p>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -395,5 +479,6 @@
   </script>
   <script src="/pro-static/pixel_art.js" defer></script>
   <script src="/pro-static/remove_bg.js" defer></script>
+  <script src="/pro-static/humanoid.js" defer></script>
 </body>
 </html>
