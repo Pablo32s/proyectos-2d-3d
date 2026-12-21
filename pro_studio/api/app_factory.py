@@ -22,10 +22,14 @@ ensure_free_submodule_on_path()
 
 from studio.infrastructure.web.api import create_app as create_free_app  # noqa: E402
 
+from pro_studio.api.humanoid_routes import create_humanoid_router  # noqa: E402
 from pro_studio.api.pro_routes import create_pro_router  # noqa: E402
 from pro_studio.api.pixel_art_routes import create_pixel_art_router  # noqa: E402
 from pro_studio.api.remove_bg_routes import create_remove_bg_router  # noqa: E402
 from pro_studio.application.use_cases.generate_game_creature import GameCreatureUseCase  # noqa: E402
+from pro_studio.application.use_cases.generate_humanoid import (  # noqa: E402
+    GenerateHumanoidUseCase,
+)
 from pro_studio.application.use_cases.generate_prompt import (  # noqa: E402
     GeneratePromptUseCase,
     GenerateTurnaroundSheetUseCase,
@@ -49,7 +53,9 @@ from pro_studio.infrastructure.game_creature_albedo_adapter import (  # noqa: E4
 from pro_studio.infrastructure.game_creature_bake_adapter import BlenderPbrBakeAdapter  # noqa: E402
 from pro_studio.infrastructure.game_creature_repository import FilesystemGameAssetRepository  # noqa: E402
 from pro_studio.infrastructure.gemini_client import GeminiClient  # noqa: E402
+from pro_studio.infrastructure.humanoid_repository import FilesystemHumanoidRepository  # noqa: E402
 from pro_studio.infrastructure.logging_config import configure_pro_logger  # noqa: E402
+from pro_studio.infrastructure.mpfb2_blender_adapter import Mpfb2BlenderAdapter  # noqa: E402
 from pro_studio.infrastructure.pixel_art.bg_remover_adapter import (  # noqa: E402
     FreeForegroundRemoverAdapter,
 )
@@ -161,6 +167,10 @@ def create_pro_app(
         background_remover=background_remover,
         repository=FilesystemRemoveBgRepository(resolved_pro_output),
     )
+    humanoid_uc = GenerateHumanoidUseCase(
+        generator=Mpfb2BlenderAdapter(),
+        repository=FilesystemHumanoidRepository(resolved_pro_output),
+    )
 
     def _status_provider() -> dict[str, Any]:
         return {
@@ -197,6 +207,12 @@ def create_pro_app(
     app.include_router(
         create_remove_bg_router(
             remove_bg_uc=remove_bg_uc,
+            logger=pro_logger,
+        )
+    )
+    app.include_router(
+        create_humanoid_router(
+            humanoid_uc=humanoid_uc,
             logger=pro_logger,
         )
     )
