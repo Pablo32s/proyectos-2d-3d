@@ -102,6 +102,18 @@
     .pixel-preview-wrap figure { margin:0; }
     .pixel-preview-wrap figcaption { font-size:.72rem; color:var(--muted); margin-top:4px; }
     .check-grid { display:flex; flex-wrap:wrap; gap:12px 18px; margin:6px 0 12px; }
+    .checker-bg {
+      background-color:#cbd5e1;
+      background-image:
+        linear-gradient(45deg, #94a3b8 25%, transparent 25%),
+        linear-gradient(-45deg, #94a3b8 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #94a3b8 75%),
+        linear-gradient(-45deg, transparent 75%, #94a3b8 75%);
+      background-size:20px 20px;
+      background-position:0 0, 0 10px, 10px -10px, -10px 0;
+    }
+    .nobg-preview { display:block; max-width:100%; max-height:360px; width:auto; height:auto;
+      margin:0 auto; border:1px solid var(--border); border-radius:8px; object-fit:contain; }
   </style>
 </head>
 <body>
@@ -136,6 +148,9 @@
     </button>
     <button class="mode-tab" role="tab" id="tab-pixel_art" data-mode="pixel_art" aria-controls="panel-pixel_art" aria-selected="false">
       <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-pixel-art"></use></svg>Pixel Art 2D
+    </button>
+    <button class="mode-tab" role="tab" id="tab-remove_bg" data-mode="remove_bg" aria-controls="panel-remove_bg" aria-selected="false">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Remove BG
     </button>
   </nav>
 
@@ -308,6 +323,46 @@
         </div>
       </div>
     </section>
+
+    <section class="mode-panel" id="panel-remove_bg" role="tabpanel" aria-labelledby="tab-remove_bg" hidden>
+      <div class="mode-grid">
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Remove BG &mdash; Full resolution</h2>
+          <p class="hint">CPU-only background removal keeping original resolution and soft alpha (no pixelization, no animations). Optionally crop transparent margins after segmentation.</p>
+          <form id="rbg-form" method="post" enctype="multipart/form-data" action="/api/pro/remove-bg">
+            <label class="field">Image file (PNG/JPG/WEBP)
+              <input id="rbg-file" name="image" type="file" accept="image/*" required />
+            </label>
+            <label class="check">
+              <input id="rbg-autocrop" name="autocrop" type="checkbox" value="true" />
+              Auto-crop transparent margins
+            </label>
+            <div class="actions">
+              <button class="btn" type="submit" id="rbg-submit-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Remove BG</button>
+            </div>
+          </form>
+          <div class="alert" id="rbg-alert" role="alert" hidden></div>
+          <div class="progress" id="rbg-progress" hidden>
+            <div class="progress-track"><div class="progress-fill" id="rbg-progress-fill"></div></div>
+            <div class="progress-meta"><span id="rbg-progress-stage">Removing background...</span><span>CPU</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-check"></use></svg>Cutout preview</h2>
+          <p class="hint">Rendered over a checkerboard backdrop to inspect soft alpha edges before downloading the PNG.</p>
+          <div class="placeholder" id="rbg-empty">Upload an image and press Remove BG...</div>
+          <div class="result" id="rbg-result" hidden>
+            <div class="checker-bg" style="padding:12px; border-radius:8px; border:1px solid var(--border);">
+              <img id="rbg-preview" class="nobg-preview" alt="Background removed PNG preview" />
+            </div>
+            <div class="stats" id="rbg-stats"></div>
+            <div class="downloads">
+              <a id="rbg-download" href="#" download="cutout.png"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>Download PNG</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -339,5 +394,6 @@
     })();
   </script>
   <script src="/pro-static/pixel_art.js" defer></script>
+  <script src="/pro-static/remove_bg.js" defer></script>
 </body>
 </html>

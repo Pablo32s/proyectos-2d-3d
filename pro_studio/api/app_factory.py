@@ -24,6 +24,7 @@ from studio.infrastructure.web.api import create_app as create_free_app  # noqa:
 
 from pro_studio.api.pro_routes import create_pro_router  # noqa: E402
 from pro_studio.api.pixel_art_routes import create_pixel_art_router  # noqa: E402
+from pro_studio.api.remove_bg_routes import create_remove_bg_router  # noqa: E402
 from pro_studio.application.use_cases.generate_game_creature import GameCreatureUseCase  # noqa: E402
 from pro_studio.application.use_cases.generate_prompt import (  # noqa: E402
     GeneratePromptUseCase,
@@ -31,6 +32,9 @@ from pro_studio.application.use_cases.generate_prompt import (  # noqa: E402
 )
 from pro_studio.application.use_cases.process_pixel_art import (  # noqa: E402
     ProcessPixelArtUseCase,
+)
+from pro_studio.application.use_cases.remove_background import (  # noqa: E402
+    RemoveBackgroundUseCase,
 )
 from pro_studio.infrastructure.free_adapters import (  # noqa: E402
     FreeHunyuanPaintAdapter,
@@ -58,6 +62,9 @@ from pro_studio.infrastructure.pixel_art.procedural_animator import (  # noqa: E
 )
 from pro_studio.infrastructure.pixel_art.spritesheet_packer import (  # noqa: E402
     SpriteSheetPacker,
+)
+from pro_studio.infrastructure.remove_bg_repository import (  # noqa: E402
+    FilesystemRemoveBgRepository,
 )
 from studio.infrastructure.progress import ProgressTracker  # noqa: E402
 
@@ -141,13 +148,18 @@ def create_pro_app(
         image_generator=gemini if gemini.is_configured else None
     )
 
+    background_remover = FreeForegroundRemoverAdapter()
     pixel_art_uc = ProcessPixelArtUseCase(
-        background_remover=FreeForegroundRemoverAdapter(),
+        background_remover=background_remover,
         cleaner=PixelCleaner(),
         animator=ProceduralAnimator(),
         packer=SpriteSheetPacker(),
         repository=FilesystemPixelArtRepository(resolved_pro_output),
         progress=progress,
+    )
+    remove_bg_uc = RemoveBackgroundUseCase(
+        background_remover=background_remover,
+        repository=FilesystemRemoveBgRepository(resolved_pro_output),
     )
 
     def _status_provider() -> dict[str, Any]:
@@ -179,6 +191,12 @@ def create_pro_app(
     app.include_router(
         create_pixel_art_router(
             pixel_art_uc=pixel_art_uc,
+            logger=pro_logger,
+        )
+    )
+    app.include_router(
+        create_remove_bg_router(
+            remove_bg_uc=remove_bg_uc,
             logger=pro_logger,
         )
     )

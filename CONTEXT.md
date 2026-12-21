@@ -9,11 +9,11 @@ Scaffold the private **Pro** repository (`studio-3d-pro`) in this root, consumin
 | Item | State |
 | :--- | :--- |
 | Root working dir | `/home/pabloponce/proyectos-2d-3d` |
-| Pro git repo | Initialized — `main` @ `ad3b3a4`; private GitHub remote (`origin`) configured; active branch `feat/pro-pixel-art-mvp` |
+| Pro git repo | Initialized — `main` @ `ad3b3a4`; private GitHub remote (`origin`) configured; active branch `feat/pro-remove-bg-tool` |
 | Free checkout | Git submodule at `hunyuan3d-local-studio/` (`.gitmodules` → `https://github.com/Pablo32s/hunyuan3d-local-studio.git`), pinned @ `7a69456` |
 | Free branch | Pinned commit `7a69456` (= `main` and `feat/fix-albedo-hunyuan3d-paint`, pushed to `origin/main`); submodule checkout is clean |
-| Pro code | B1 game_creature implemented + **Pixel Art Fase 1 (Bloques A + C) implemented and tested** (`pro_studio/domain/pixel_art*.py`, `pro_studio/application/pixel_art_dtos.py`, `pro_studio/application/use_cases/process_pixel_art.py`, `pro_studio/infrastructure/pixel_art/`, `pro_studio/api/pixel_art_*.py`, `pro_studio/ui/{pro_index.html,pixel_art.js}`, `tests/test_pixel_art.py`); **96/96 tests green** |
-| Root `CONTEXT.md` | Updated with Pixel Art Fase 1 state |
+| Pro code | B1 game_creature + Pixel Art Fase 1 (Bloques A + C) + **Remove BG standalone tool** (`pro_studio/application/use_cases/remove_background.py`, `pro_studio/infrastructure/remove_bg_repository.py`, `pro_studio/api/remove_bg_routes.py`, `pro_studio/ui/remove_bg.js`, `tests/test_remove_bg.py`); **104/104 tests green** |
+| Root `CONTEXT.md` | Updated with Remove BG tool state |
 
 ### Hard Rules
 
@@ -37,6 +37,7 @@ Never mix pipelines or results: each category has incompatible math, topology, a
 | `game_creature` | **Pro** | Creatures, monsters, animals, props from 4 AI views | low-poly `.glb` + PBR (Albedo, Normal, AO) |
 | `game_humanoid` | **Pro** | Modular human characters and teams | rigged `.glb` + RGB color masks |
 | `pixel_art` | **Pro** | 2D Pro Pixel Art (Fase 1: Bloques A + C) | `sprite_base.png`, `spritesheet.png`, `spritesheet.json` |
+| `remove_bg` | **Pro** | Standalone full-res background removal (soft alpha) | `<name>_nobg.png` |
 
 ### Isolated Asset Pipelines
 
@@ -50,7 +51,8 @@ Never mix pipelines or results: each category has incompatible math, topology, a
 | :--- | :--- | :--- |
 | **Bloque A (Free)** | `A1` (Erosion + Paint), `A3` (Print prep) | ✅ Implemented in submodule @ `7a69456` |
 | **Bloque B1 (Pro)** | `GAME_READY_SPEC` (`game_creature`) | ✅ Implemented (`71/71 tests green`) |
-| **Pixel Art Fase 1** | `especificaci_n_m_dulo_pixel_art_pro.md` (Bloques A + C) | ✅ **Implemented and tested** (`25/25 tests green` in `tests/test_pixel_art.py`, total **96/96 tests green**) |
+| **Pixel Art Fase 1** | `especificaci_n_m_dulo_pixel_art_pro.md` (Bloques A + C) | ✅ **Implemented and tested** (`25/25 tests green` in `tests/test_pixel_art.py`) |
+| **Remove BG Tool** | Standalone tab (`feat/pro-remove-bg-tool`) | ✅ **Implemented and tested** (`8/8 tests green` in `tests/test_remove_bg.py`, total **104/104 tests green**) |
 | **Bloque B2 (Pro)** | `PRO_01_HUMANOID_MPFB2_SPEC` (`game_humanoid`) | ❌ **Not started** (Prerequisite: B1 close-out) |
 
 ## 5. State of Play (Pixel Art Fase 1 MVP)
@@ -65,8 +67,15 @@ Never mix pipelines or results: each category has incompatible math, topology, a
 - ✅ **Application, API & UI (`pro_studio/application/`, `pro_studio/api/pixel_art_*.py`, `pro_studio/ui/`):** `ProcessPixelArtUseCase`, DTOs, FastAPI endpoints `/api/pro/pixel-art/options` and `/api/pro/pixel-art/process`, UI tab in `pro_index.html`, and vanilla JS controller `pro_studio/ui/pixel_art.js` (zero dependencies; loads options, posts explicit `multipart/form-data`, pixelated base preview + `spritesheet.png`/`spritesheet.json` frame player for `idle`/`walk`/`run`, download links, safe error handling).
 - ✅ **Testing (`tests/test_pixel_art.py`):** CPU-only `unittest` suite (no GPU, torch, or Hunyuan3D/Blender/trimesh imports) covering: AST isolation check, domain VO validation, strict binary alpha (`{0, 255}` with zeroed transparent RGB) and threshold boundary, autocrop/pivot placement, exact grid normalization (`16`/`32`/`64`/`128`), adaptive & preset palette quantization across `none`/`bayer`/`floyd-steinberg`, strictly 1px 4-connected outline (black and darkest palette color), procedural `idle`/`walk`/`run` frames with motion & palette preservation, `spritesheet.json` manifest schema & pixel-exact packing, CPU background-removal adapter/fallback, UUID path-traversal guards, FastAPI `/api/pro/pixel-art/options` + `/api/pro/pixel-art/process` (valid, `remove_bg=false`, 400 validation errors, 422 missing file, 500 error mapping, and `create_pro_app` mount), and `GET /pro-static/pixel_art.js` (HTTP 200). **All 96 tests passing (71 previous + 25 new Pixel Art tests) in 1.137s.**
 - ℹ️ **Known edge case:** FastAPI `Form("idle,walk,run")` treats an empty multipart field `animations=""` as omitted and falls back to `"idle,walk,run"` (HTTP 200), while blank/comma-only (`" , "`) or unknown animation names (`"jump"`) return HTTP 400.
+- ✅ **Standalone Remove BG (`feat/pro-remove-bg-tool`):**
+  - `pro_studio/application/use_cases/remove_background.py`: `RemoveBackgroundUseCase`, `RemoveBackgroundCommand`, `RemoveBackgroundResult`, `autocrop_soft_alpha`, `sanitize_output_filename`. Reuses `BackgroundRemovalPort` (shared `FreeForegroundRemoverAdapter` instance in `app_factory.py`), preserves original resolution and soft alpha, crops only when `autocrop=true`.
+  - `pro_studio/infrastructure/remove_bg_repository.py`: UUID-safe persistence under `outputs/pro/remove-bg/<uuid>/<stem>_nobg.png`.
+  - `pro_studio/api/remove_bg_routes.py`: `POST /api/pro/remove-bg` accepting multipart `image` and `autocrop: bool = False`, returning `{asset_id, filename, png_url, width, height, autocropped}` with 400/422/500 error mapping.
+  - `pro_studio/ui/pro_index.html` + `pro_studio/ui/remove_bg.js`: independent "Remove BG" tab, pure vanilla JS IIFE, `Auto-crop transparent margins` toggle, checkerboard PNG preview, size stats, and download button.
+  - `tests/test_remove_bg.py`: 8 CPU-only tests (AST isolation, full-res soft alpha, `autocrop=true`, empty foreground 400, 400/422 validation, 500 error mapping, filename sanitization & UUID traversal guards, `GET /pro-static/remove_bg.js` HTTP 200 + mounted endpoint).
+  - Full suite: **104/104 tests green in 1.167s** (`71` previous + `25` Pixel Art + `8` Remove BG); `node --check pro_studio/ui/remove_bg.js` OK.
 - 🛑 **Stop condition respected:** No commit made, no advancement to B2 (MPFB2), `hunyuan3d-local-studio/` untouched.
 
 ## 6. Next Move (Hand-off)
 
-Review `git status` / diff on `feat/pro-pixel-art-mvp` and commit Pixel Art Fase 1 when ready. Do not start Bloque B2 (`PRO_01_HUMANOID_MPFB2_SPEC`) until explicitly requested.
+Test the live "Remove BG" tab in `app_pro.py` (Ctrl+Shift+R if cached), review diff on `feat/pro-remove-bg-tool`, and commit when approved. Do not start Bloque B2 (`PRO_01_HUMANOID_MPFB2_SPEC`) until explicitly requested.
