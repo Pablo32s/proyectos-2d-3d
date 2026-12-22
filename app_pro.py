@@ -19,8 +19,11 @@ app = create_pro_app()
 
 
 if __name__ == "__main__":
+    import time
     import uvicorn
 
+    os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
+    os.environ.setdefault("PRO_CACHE_BUST", str(int(time.time() * 1000)))
     host = os.environ.get("PRO_HOST", "127.0.0.1")
     port = int(os.environ.get("PRO_PORT", "8750"))
     uvicorn.run(app, host=host, port=port, log_level="info")

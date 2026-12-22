@@ -25,6 +25,7 @@
     .badge { font-size:.76rem; padding:5px 10px; border-radius:999px; border:1px solid var(--border);
       background:var(--surface-2); color:var(--muted); }
     .badge.ok { color:#86efac; border-color:#14532d; }
+    .badge.warn { color:#fcd34d; border-color:#78350f; }
     .badge.off { color:#fca5a5; border-color:#7f1d1d; }
     .mode-tabs { display:flex; flex-wrap:wrap; gap:8px; padding:16px 24px 0; }
     .mode-tab { display:inline-flex; align-items:center; gap:8px; padding:10px 16px; cursor:pointer;
@@ -64,6 +65,7 @@
     .actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:8px; }
     .alert { margin-top:12px; padding:10px 12px; border-radius:8px; font-size:.84rem;
       border:1px solid #7f1d1d; background:#1f0f12; color:#fecaca; display:flex; gap:8px; }
+    .alert.warn { border-color:#78350f; background:#1c1507; color:#fde68a; margin-bottom:10px; }
     .alert[hidden] { display:none; }
     .progress { margin-top:14px; }
     .progress[hidden] { display:none; }
@@ -114,6 +116,17 @@
     }
     .nobg-preview { display:block; max-width:100%; max-height:360px; width:auto; height:auto;
       margin:0 auto; border:1px solid var(--border); border-radius:8px; object-fit:contain; }
+    .nobg-backdrop { padding:12px; border-radius:8px; border:1px solid var(--border); }
+    .nobg-backdrop.bg-black { background:#000; }
+    .nobg-backdrop.bg-white { background:#fff; }
+    .nobg-backdrop.bg-green { background:#00b140; }
+    .nobg-bg-bar { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin-bottom:10px; }
+    .nobg-bg-bar span { font-size:.78rem; color:var(--muted); margin-right:4px; }
+    .nobg-bg-btn { padding:5px 10px; font-size:.78rem; border-radius:999px; cursor:pointer;
+      border:1px solid var(--border); background:var(--surface-2); color:var(--muted); }
+    .nobg-bg-btn:hover { color:var(--text); border-color:#3d4c60; }
+    .nobg-bg-btn[aria-pressed="true"] { border-color:var(--accent); background:var(--accent); color:#fff; }
+    .nobg-bg-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
     .slider-head { display:flex; justify-content:space-between; align-items:center; gap:8px; }
     .slider-head output { font-variant-numeric:tabular-nums; color:var(--text); font-weight:600; font-size:.82rem; }
     input[type="range"] { padding:4px 0; background:transparent; border:none; box-shadow:none; accent-color:var(--accent); }
@@ -271,6 +284,7 @@
                 </select>
               </label>
             </div>
+            <p class="hint" id="hm-rig-hint" hidden></p>
             <label class="check">
               <input id="hm-export-fbx" name="export_fbx" type="checkbox" />
               Also export FBX (<code>humanoid.fbx</code>)
@@ -297,6 +311,7 @@
               <a id="hm-download-fbx" href="#" download="humanoid.fbx" hidden><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>humanoid.fbx</a>
             </div>
             <p class="hint" id="hm-asset-meta" style="margin-top:8px;"></p>
+            <p class="hint" id="hm-warnings" role="status" hidden style="margin-top:6px;"></p>
           </div>
         </div>
       </div>
@@ -365,6 +380,9 @@
               <label class="check"><input id="pa-remove-bg" name="remove_bg" type="checkbox" value="true" checked />Remove background</label>
             </div>
             <div class="check-grid">
+              <label class="check"><input id="pa-static-only" name="static_only" type="checkbox" value="true" />Static sprite only (no animations)</label>
+            </div>
+            <div class="check-grid">
               <label class="check"><input id="pa-anim-idle" type="checkbox" checked />idle (4 fps)</label>
               <label class="check"><input id="pa-anim-walk" type="checkbox" checked />walk (8 fps)</label>
               <label class="check"><input id="pa-anim-run" type="checkbox" checked />run (12 fps)</label>
@@ -412,15 +430,28 @@
       <div class="mode-grid">
         <div class="card">
           <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Remove BG &mdash; Full resolution</h2>
-          <p class="hint">CPU-only background removal keeping original resolution and soft alpha (no pixelization, no animations). Optionally crop transparent margins after segmentation.</p>
+          <p class="hint">CPU ONNX background removal via <code>rembg</code> keeping original resolution and soft alpha (no pixelization, no animations). Choose a model profile and optionally enable alpha matting for fine hair/fur edges.</p>
           <form id="rbg-form" method="post" enctype="multipart/form-data" action="/api/pro/remove-bg">
             <label class="field">Image file (PNG/JPG/WEBP)
               <input id="rbg-file" name="image" type="file" accept="image/*" required />
             </label>
-            <label class="check">
-              <input id="rbg-autocrop" name="autocrop" type="checkbox" value="true" />
-              Auto-crop transparent margins
+            <label class="field">Model
+              <select id="rbg-model" name="model">
+                <option value="birefnet-general" selected>BiRefNet General &mdash; photos, hair &amp; low contrast</option>
+                <option value="isnet-general-use">IS-Net General &mdash; illustrations, objects &amp; sprites</option>
+                <option value="u2net">U2Net &mdash; lightweight &amp; fast</option>
+              </select>
             </label>
+            <div class="check-grid">
+              <label class="check">
+                <input id="rbg-alpha-matting" name="alpha_matting" type="checkbox" value="true" />
+                Alpha matting (fine hair/fur)
+              </label>
+              <label class="check">
+                <input id="rbg-autocrop" name="autocrop" type="checkbox" value="true" />
+                Auto-crop transparent margins
+              </label>
+            </div>
             <div class="actions">
               <button class="btn" type="submit" id="rbg-submit-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Remove BG</button>
             </div>
@@ -432,11 +463,22 @@
           </div>
         </div>
         <div class="card">
-          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-check"></use></svg>Cutout preview</h2>
-          <p class="hint">Rendered over a checkerboard backdrop to inspect soft alpha edges before downloading the PNG.</p>
+          <div class="hm-status-row">
+            <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-check"></use></svg>Cutout preview</h2>
+            <span class="badge" id="rbg-backend-badge" hidden></span>
+          </div>
+          <p class="hint">Switch inspection backdrop to spot halos or leftover wall shadows before downloading the PNG.</p>
+          <div class="alert warn" id="rbg-warning" role="status" hidden></div>
           <div class="placeholder" id="rbg-empty">Upload an image and press Remove BG...</div>
           <div class="result" id="rbg-result" hidden>
-            <div class="checker-bg" style="padding:12px; border-radius:8px; border:1px solid var(--border);">
+            <div class="nobg-bg-bar" id="rbg-bg-switcher" role="group" aria-label="Preview backdrop">
+              <span>Backdrop:</span>
+              <button type="button" class="nobg-bg-btn" data-bg="checker" aria-pressed="true">Checker</button>
+              <button type="button" class="nobg-bg-btn" data-bg="black" aria-pressed="false">Black</button>
+              <button type="button" class="nobg-bg-btn" data-bg="white" aria-pressed="false">White</button>
+              <button type="button" class="nobg-bg-btn" data-bg="green" aria-pressed="false">Green</button>
+            </div>
+            <div id="rbg-backdrop" class="nobg-backdrop checker-bg">
               <img id="rbg-preview" class="nobg-preview" alt="Background removed PNG preview" />
             </div>
             <div class="stats" id="rbg-stats"></div>

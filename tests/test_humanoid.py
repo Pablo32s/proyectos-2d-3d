@@ -55,10 +55,12 @@ class _FakeHumanoidGenerator:
         available: bool = True,
         reason: str | None = None,
         error: Exception | None = None,
+        warnings: tuple[str, ...] = (),
     ) -> None:
         self._available = available
         self._reason = reason
         self._error = error
+        self._warnings = warnings
         self.calls: list[tuple[HumanoidSpec, Path]] = []
 
     def availability(self) -> dict:
@@ -86,6 +88,7 @@ class _FakeHumanoidGenerator:
             height_m=spec.morphology.height_m,
             rig_type=spec.rig_type.value,
             files=tuple(files),
+            warnings=self._warnings,
         )
 
 
@@ -191,12 +194,44 @@ class TestHumanoidDomain(unittest.TestCase):
             }
         )
         self.assertEqual(metrics.files, ("humanoid.glb", "humanoid.fbx"))
+        self.assertEqual(metrics.warnings, ())
+
+        with_warnings = HumanoidMetrics.from_dict(
+            {
+                "verts": 13380,
+                "tris": 26756,
+                "bones": 53,
+                "height_m": 1.82,
+                "rig_type": "mixamo",
+                "files": ["humanoid.glb"],
+                "warnings": ["  bake enhanced skin  ", ""],
+            }
+        )
+        self.assertEqual(with_warnings.warnings, ("bake enhanced skin",))
 
         for bad_payload in (
             {"verts": 1},
             {"verts": -1, "tris": 1, "bones": 0, "height_m": 1.7, "rig_type": "none", "files": ["humanoid.glb"]},
             {"verts": 1, "tris": 1, "bones": 0, "height_m": 1.7, "rig_type": "none", "files": ["../evil.glb"]},
             {"verts": 1, "tris": 1, "bones": 0, "height_m": 1.7, "rig_type": "none", "files": ["humanoid.fbx"]},
+            {
+                "verts": 1,
+                "tris": 1,
+                "bones": 0,
+                "height_m": 1.7,
+                "rig_type": "none",
+                "files": ["humanoid.glb"],
+                "warnings": "not-a-list",
+            },
+            {
+                "verts": 1,
+                "tris": 1,
+                "bones": 0,
+                "height_m": 1.7,
+                "rig_type": "none",
+                "files": ["humanoid.glb"],
+                "warnings": [123],
+            },
         ):
             with self.subTest(bad_payload=bad_payload):
                 with self.assertRaises(ProValidationError):
@@ -360,9 +395,21 @@ class TestHumanoidUseCaseAndApi(unittest.TestCase):
         self.assertEqual(glb_body["bones"], 53)
         self.assertEqual(glb_body["height_m"], 1.88)
         self.assertEqual(glb_body["files"], ["humanoid.glb"])
+        self.assertEqual(glb_body["warnings"], [])
         self.assertIsNone(glb_body["fbx_url"])
         self.assertEqual(glb_body["glb_url"], f"/pro-outputs/humanoids/{glb_body['asset_id']}/humanoid.glb")
         self.assertTrue((self.repo.root_dir / glb_body["asset_id"] / "humanoid.glb").is_file())
+
+        warn_gen = _FakeHumanoidGenerator(warnings=("Non-glTF shader node detected.",))
+        warn_uc = GenerateHumanoidUseCase(generator=warn_gen, repository=self.repo)
+        warn_app = FastAPI()
+        warn_app.include_router(create_humanoid_router(humanoid_uc=warn_uc, logger=self.silent_logger))
+        warn_resp = TestClient(warn_app).post(
+            "/api/pro/humanoid/generate",
+            json={"rig_type": "mixamo", "target_engine": "godot"},
+        )
+        self.assertEqual(warn_resp.status_code, 200)
+        self.assertEqual(warn_resp.json()["warnings"], ["Non-glTF shader node detected."])
 
         resp_fbx = self.client.post(
             "/api/pro/humanoid/generate",
@@ -425,6 +472,8 @@ class TestHumanoidUseCaseAndApi(unittest.TestCase):
         self.assertEqual(js_resp.status_code, 200)
         self.assertIn("javascript", js_resp.headers.get("content-type", "").lower())
         self.assertIn("/api/pro/humanoid/generate", js_resp.text)
+        self.assertIn("SkeletonProfileHumanoid", js_resp.text)
+        self.assertIn("mixamo", js_resp.text)
 
         opts_resp = client.get("/api/pro/humanoid/options")
         self.assertEqual(opts_resp.status_code, 200)

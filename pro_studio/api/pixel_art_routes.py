@@ -73,6 +73,7 @@ def create_pixel_art_router(
         outline_darkest: bool = Form(False),
         alpha_threshold: int = Form(128),
         animations: str = Form("idle,walk,run"),
+        static_only: bool = Form(False),
         remove_bg: bool = Form(True),
     ):
         try:
@@ -86,6 +87,7 @@ def create_pixel_art_router(
                 outline_darkest=bool(outline_darkest),
                 alpha_threshold=int(alpha_threshold),
                 generate_animations=animations,
+                static_only=bool(static_only),
             )
             raw = await file.read()
             image = _decode_upload_image(raw)

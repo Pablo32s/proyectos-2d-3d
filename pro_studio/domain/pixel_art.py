@@ -214,6 +214,7 @@ class PixelArtConfig:
     outline_darkest: bool = False
     alpha_threshold: int = 128
     generate_animations: tuple[AnimationName, ...] = CANONICAL_ANIMATION_ORDER
+    static_only: bool = False
 
     def __post_init__(self) -> None:
         if not isinstance(self.resolution, SpriteResolution):
@@ -235,13 +236,18 @@ class PixelArtConfig:
             raise ProValidationError("outline_enabled must be a boolean.")
         if not isinstance(self.outline_darkest, bool):
             raise ProValidationError("outline_darkest must be a boolean.")
+        if not isinstance(self.static_only, bool):
+            raise ProValidationError("static_only must be a boolean.")
         if (
             isinstance(self.alpha_threshold, bool)
             or not isinstance(self.alpha_threshold, int)
             or not (1 <= self.alpha_threshold <= 255)
         ):
             raise ProValidationError("alpha_threshold must be an integer between 1 and 255.")
-        object.__setattr__(self, "generate_animations", _normalize_animations(self.generate_animations))
+        if self.static_only:
+            object.__setattr__(self, "generate_animations", ())
+        else:
+            object.__setattr__(self, "generate_animations", _normalize_animations(self.generate_animations))
 
     @property
     def size(self) -> int:
