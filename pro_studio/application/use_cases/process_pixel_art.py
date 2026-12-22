@@ -95,12 +95,20 @@ class ProcessPixelArtUseCase:
             )
             base_sprite = self._cleaner.clean(image, cfg)
 
-            self._update(
-                "Generating procedural animations",
-                percent=65.0,
-                detail=", ".join(name.value for name in cfg.generate_animations),
-            )
-            frames = self._animator.generate(base_sprite, cfg)
+            if cfg.static_only or not cfg.generate_animations:
+                self._update(
+                    "Static sprite mode",
+                    percent=65.0,
+                    detail="skipping procedural animations",
+                )
+                frames: dict[str, list[Any]] = {}
+            else:
+                self._update(
+                    "Generating procedural animations",
+                    percent=65.0,
+                    detail=", ".join(name.value for name in cfg.generate_animations),
+                )
+                frames = self._animator.generate(base_sprite, cfg)
 
             self._update(
                 "Packing spritesheet",

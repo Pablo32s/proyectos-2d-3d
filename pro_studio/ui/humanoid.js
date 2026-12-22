@@ -62,6 +62,7 @@
     const availabilityBadge = byId('hm-availability');
     const rigSelect = byId('hm-rig');
     const engineSelect = byId('hm-engine');
+    const rigHint = byId('hm-rig-hint');
     const exportFbxCheck = byId('hm-export-fbx');
     const generateBtn = byId('hm-generate-btn');
     const resetBtn = byId('hm-reset-btn');
@@ -76,6 +77,7 @@
     const downloadGlb = byId('hm-download-glb');
     const downloadFbx = byId('hm-download-fbx');
     const assetMeta = byId('hm-asset-meta');
+    const warningsBox = byId('hm-warnings');
 
     let defaults = Object.assign({}, DEFAULT_VALUES);
     let requestToken = 0;
@@ -111,6 +113,30 @@
       }
     }
 
+    function hasRigOption(value) {
+      if (!rigSelect) return false;
+      return Array.from(rigSelect.options).some((opt) => opt.value === value);
+    }
+
+    function updateRigHint(autoSelectRecommended) {
+      const engine = engineSelect ? engineSelect.value : '';
+      if (engine === 'godot') {
+        if (autoSelectRecommended && rigSelect && hasRigOption('mixamo')) {
+          rigSelect.value = 'mixamo';
+        }
+        if (rigHint) {
+          const isMixamo = rigSelect && rigSelect.value === 'mixamo';
+          rigHint.textContent = isMixamo
+            ? 'Godot 4 tip: Mixamo is preselected for SkeletonProfileHumanoid retargeting.'
+            : 'Godot 4 tip: Mixamo is recommended for SkeletonProfileHumanoid retargeting.';
+          rigHint.hidden = false;
+        }
+      } else if (rigHint) {
+        rigHint.textContent = '';
+        rigHint.hidden = true;
+      }
+    }
+
     function applyDefaults() {
       SLIDER_KEYS.forEach((key) => {
         const input = byId('hm-' + key);
@@ -122,6 +148,7 @@
       if (rigSelect && defaults.rig_type) rigSelect.value = defaults.rig_type;
       if (engineSelect && defaults.target_engine) engineSelect.value = defaults.target_engine;
       if (exportFbxCheck) exportFbxCheck.checked = Boolean(defaults.export_fbx);
+      updateRigHint(true);
     }
 
     function setAvailabilityBadge(data) {
@@ -299,6 +326,16 @@
           const filesText = Array.isArray(data.files) ? data.files.join(', ') : 'humanoid.glb';
           assetMeta.textContent = 'Asset ID: ' + String(data.asset_id || '') + ' — Files: ' + filesText;
         }
+        if (warningsBox) {
+          const list = Array.isArray(data.warnings) ? data.warnings.filter((w) => typeof w === 'string' && w.trim()) : [];
+          if (list.length) {
+            warningsBox.textContent = 'Warnings: ' + list.join(' | ');
+            warningsBox.hidden = false;
+          } else {
+            warningsBox.textContent = '';
+            warningsBox.hidden = true;
+          }
+        }
         if (emptyBox) emptyBox.hidden = true;
         if (resultBox) resultBox.hidden = false;
         setProgress(false, 100, 'Completed');
@@ -320,12 +357,19 @@
         syncSliderOutput(key);
       }
     });
+    if (engineSelect) {
+      engineSelect.addEventListener('change', () => updateRigHint(true));
+    }
+    if (rigSelect) {
+      rigSelect.addEventListener('change', () => updateRigHint(false));
+    }
     if (resetBtn) {
       resetBtn.addEventListener('click', () => {
         clearAlert();
         applyDefaults();
       });
     }
+    updateRigHint(false);
     form.addEventListener('submit', handleSubmit);
     loadOptions();
   }

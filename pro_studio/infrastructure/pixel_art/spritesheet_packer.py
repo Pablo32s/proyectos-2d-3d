@@ -44,6 +44,23 @@ class SpriteSheetPacker:
             raise ProValidationError("Animation frames must be a mapping animation -> frames list.")
 
         ordered_names = list(config.generate_animations)
+        if config.static_only or not ordered_names:
+            manifest: dict[str, Any] = {
+                "meta": {
+                    "image": "spritesheet.png",
+                    "frame_width": n,
+                    "frame_height": n,
+                    "pivot": dict(config.pivot),
+                    "palette_colors": int(config.palette_colors),
+                },
+                "animations": {},
+            }
+            return PackedSpriteSheet(
+                base_image=base_image,
+                spritesheet_image=base_image.copy(),
+                manifest=manifest,
+            )
+
         normalized: list[tuple[str, Any, list[Image.Image]]] = []
         max_frames = 0
         for name in ordered_names:

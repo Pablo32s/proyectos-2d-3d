@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class HumanoidRigOptionSchema(BaseModel):
@@ -52,6 +52,7 @@ class HumanoidGenerateResponse(BaseModel):
     glb_url: str
     fbx_url: Optional[str] = None
     seconds: float
+    warnings: list[str] = Field(default_factory=list)
 
 
 __all__ = [

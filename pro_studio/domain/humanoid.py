@@ -183,6 +183,7 @@ class HumanoidMetrics:
     height_m: float
     rig_type: str
     files: tuple[str, ...]
+    warnings: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "verts", _validate_non_negative_int("verts", self.verts))
@@ -213,6 +214,16 @@ class HumanoidMetrics:
         if "humanoid.glb" not in cleaned:
             raise ProValidationError("Exported humanoid metrics must include 'humanoid.glb'.")
         object.__setattr__(self, "files", tuple(cleaned))
+        if not isinstance(self.warnings, (tuple, list)):
+            raise ProValidationError("warnings metric must be a list of strings.")
+        cleaned_warnings: list[str] = []
+        for item in self.warnings:
+            if not isinstance(item, str):
+                raise ProValidationError("Each warning metric entry must be a string.")
+            text = item.strip()
+            if text:
+                cleaned_warnings.append(text)
+        object.__setattr__(self, "warnings", tuple(cleaned_warnings))
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "HumanoidMetrics":
@@ -224,6 +235,9 @@ class HumanoidMetrics:
             raise ProValidationError(f"Worker metrics missing keys: {missing}.")
         raw_files = payload["files"]
         files_tuple = tuple(raw_files) if isinstance(raw_files, (list, tuple)) else ()
+        raw_warnings = payload.get("warnings", ())
+        if not isinstance(raw_warnings, (list, tuple)):
+            raise ProValidationError("Worker metrics 'warnings' must be a list of strings.")
         return cls(
             verts=payload["verts"],
             tris=payload["tris"],
@@ -231,6 +245,7 @@ class HumanoidMetrics:
             height_m=payload["height_m"],
             rig_type=payload["rig_type"],
             files=files_tuple,
+            warnings=tuple(raw_warnings),
         )
 
 

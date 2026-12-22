@@ -3,9 +3,52 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import Any, Optional, Protocol, runtime_checkable
 
+from pro_studio.domain.errors import ProValidationError
 from pro_studio.domain.pixel_art import PixelArtConfig
+
+DEFAULT_REMBG_MODEL: str = "birefnet-general"
+PIXEL_ART_REMBG_MODEL: str = "isnet-general-use"
+SUPPORTED_REMBG_MODELS: tuple[str, ...] = (
+    "birefnet-general",
+    "isnet-general-use",
+    "u2net",
+)
+REMBG_MODEL_PROFILES: tuple[dict[str, str], ...] = (
+    {
+        "id": "birefnet-general",
+        "label": "BiRefNet General",
+        "description": "Photos, hair & low contrast (default)",
+    },
+    {
+        "id": "isnet-general-use",
+        "label": "IS-Net General",
+        "description": "Illustrations, objects & sprites",
+    },
+    {
+        "id": "u2net",
+        "label": "U2Net",
+        "description": "Lightweight & fast",
+    },
+)
+
+
+def validate_rembg_model(model: Optional[str]) -> str:
+    """Normalize and validate a selectable rembg model name."""
+    if model is None:
+        return DEFAULT_REMBG_MODEL
+    if not isinstance(model, str):
+        raise ProValidationError("Background removal model must be a string.")
+    normalized = model.strip().lower()
+    if not normalized:
+        return DEFAULT_REMBG_MODEL
+    if normalized not in SUPPORTED_REMBG_MODELS:
+        allowed = ", ".join(SUPPORTED_REMBG_MODELS)
+        raise ProValidationError(
+            f"Unsupported background removal model '{model}'. Allowed: {allowed}."
+        )
+    return normalized
 
 
 @runtime_checkable

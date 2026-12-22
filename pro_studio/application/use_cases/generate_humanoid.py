@@ -100,6 +100,7 @@ class GenerateHumanoidUseCase:
             glb_url=glb_url,
             fbx_url=fbx_url,
             seconds=elapsed,
+            warnings=metrics.warnings,
         )
 
 

@@ -83,6 +83,7 @@
     const outlineCheck = byId('pa-outline');
     const outlineDarkestCheck = byId('pa-outline-darkest');
     const removeBgCheck = byId('pa-remove-bg');
+    const staticOnlyCheck = byId('pa-static-only');
     const animChecks = {
       idle: byId('pa-anim-idle'),
       walk: byId('pa-anim-walk'),
@@ -144,6 +145,12 @@
       if (outlineDarkestCheck && outlineCheck) {
         outlineDarkestCheck.disabled = !outlineCheck.checked;
       }
+      const isStatic = Boolean(staticOnlyCheck && staticOnlyCheck.checked);
+      ['idle', 'walk', 'run'].forEach((name) => {
+        if (animChecks[name]) {
+          animChecks[name].disabled = isStatic;
+        }
+      });
     }
 
     function stopAnimation() {
@@ -332,9 +339,10 @@
         return;
       }
 
+      const isStatic = Boolean(staticOnlyCheck && staticOnlyCheck.checked);
       const animations = selectedAnimations();
-      if (!animations.length) {
-        showAlert('Select at least one animation (idle, walk or run).');
+      if (!isStatic && !animations.length) {
+        showAlert('Select at least one animation (idle, walk or run), or enable static sprite only.');
         return;
       }
 
@@ -354,7 +362,10 @@
       formData.append('outline', outlineCheck && outlineCheck.checked ? 'true' : 'false');
       formData.append('outline_darkest', outlineDarkestCheck && outlineDarkestCheck.checked ? 'true' : 'false');
       formData.append('alpha_threshold', String(alphaThreshold));
-      formData.append('animations', animations.join(','));
+      formData.append('static_only', isStatic ? 'true' : 'false');
+      if (!isStatic) {
+        formData.append('animations', animations.join(','));
+      }
       formData.append('remove_bg', removeBgCheck && removeBgCheck.checked ? 'true' : 'false');
 
       const thisRequest = ++requestToken;
@@ -406,10 +417,26 @@
         updateDownloadLink(dlJson, data.manifest_url, 'spritesheet.json');
 
         const animNames = manifest && manifest.animations ? Object.keys(manifest.animations) : [];
-        populateSelect(animSelect, animNames, (name) => {
-          const spec = manifest.animations[name];
-          return spec && spec.fps ? name + ' (' + spec.fps + ' fps)' : name;
-        }, animNames[0]);
+        if (animNames.length > 0) {
+          populateSelect(animSelect, animNames, (name) => {
+            const spec = manifest.animations[name];
+            return spec && spec.fps ? name + ' (' + spec.fps + ' fps)' : name;
+          }, animNames[0]);
+          if (animSelect) animSelect.disabled = false;
+        } else {
+          if (animSelect) {
+            animSelect.innerHTML = '';
+            const option = document.createElement('option');
+            option.value = '';
+            option.textContent = 'Static (no animations)';
+            animSelect.appendChild(option);
+            animSelect.disabled = true;
+          }
+          const frameWidth = Number((manifest && manifest.meta && manifest.meta.frame_width) || data.resolution) || 64;
+          const frameHeight = Number((manifest && manifest.meta && manifest.meta.frame_height) || frameWidth) || frameWidth;
+          drawFrame(currentSheet, frameWidth, frameHeight, 0, 0);
+          if (animMeta) animMeta.textContent = 'static · 1 frame';
+        }
 
         renderStats(data, manifest);
         if (emptyBox) emptyBox.hidden = true;
@@ -436,6 +463,7 @@
 
     if (paletteSelect) paletteSelect.addEventListener('change', syncControlStates);
     if (outlineCheck) outlineCheck.addEventListener('change', syncControlStates);
+    if (staticOnlyCheck) staticOnlyCheck.addEventListener('change', syncControlStates);
     if (animSelect) {
       animSelect.addEventListener('change', () => {
         if (animSelect.value) startAnimation(animSelect.value);

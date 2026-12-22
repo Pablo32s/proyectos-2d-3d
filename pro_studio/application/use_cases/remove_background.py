@@ -8,13 +8,17 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Optional, Protocol
 
 import numpy as np
 from PIL import Image
 
 from pro_studio.domain.errors import ProValidationError
-from pro_studio.domain.pixel_art_ports import BackgroundRemovalPort
+from pro_studio.domain.pixel_art_ports import (
+    BackgroundRemovalPort,
+    DEFAULT_REMBG_MODEL,
+    validate_rembg_model,
+)
 
 _SAFE_STEM_RE = re.compile(r"[^A-Za-z0-9_-]+")
 _MAX_STEM_LEN = 64
@@ -61,6 +65,8 @@ class RemoveBackgroundCommand:
     image: Any
     autocrop: bool = False
     source_filename: str = "upload"
+    model: str = DEFAULT_REMBG_MODEL
+    alpha_matting: bool = False
 
 
 @dataclass(frozen=True)
@@ -73,6 +79,10 @@ class RemoveBackgroundResult:
     width: int
     height: int
     autocropped: bool
+    backend_used: str = "custom"
+    model: str = DEFAULT_REMBG_MODEL
+    alpha_matting: bool = False
+    warning: Optional[str] = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -82,6 +92,10 @@ class RemoveBackgroundResult:
             "width": self.width,
             "height": self.height,
             "autocropped": self.autocropped,
+            "backend_used": self.backend_used,
+            "model": self.model,
+            "alpha_matting": self.alpha_matting,
+            "warning": self.warning,
         }
 
 
@@ -104,9 +118,30 @@ class RemoveBackgroundUseCase:
             raise ProValidationError("RemoveBackgroundCommand.image must be a PIL Image.")
         if not isinstance(cmd.autocrop, bool):
             raise ProValidationError("RemoveBackgroundCommand.autocrop must be a boolean.")
+        if not isinstance(cmd.alpha_matting, bool):
+            raise ProValidationError("RemoveBackgroundCommand.alpha_matting must be a boolean.")
+        model_name = validate_rembg_model(cmd.model)
 
         rgba_input = cmd.image.convert("RGBA")
-        removed = self._background_remover.remove_background(rgba_input)
+        meta_fn = getattr(self._background_remover, "remove_background_with_meta", None)
+        if callable(meta_fn):
+            outcome = meta_fn(
+                rgba_input,
+                model=model_name,
+                alpha_matting=cmd.alpha_matting,
+            )
+            removed = outcome.image
+            backend_used = str(outcome.backend_used)
+            effective_model = str(outcome.model)
+            used_alpha_matting = bool(outcome.alpha_matting)
+            warning = outcome.warning
+        else:
+            removed = self._background_remover.remove_background(rgba_input)
+            backend_used = "custom"
+            effective_model = model_name
+            used_alpha_matting = bool(cmd.alpha_matting)
+            warning = None
+
         if not isinstance(removed, Image.Image):
             raise ProValidationError("Background remover must return a PIL Image.")
         output = removed.convert("RGBA")
@@ -128,6 +163,10 @@ class RemoveBackgroundUseCase:
             width=int(width),
             height=int(height),
             autocropped=bool(cmd.autocrop),
+            backend_used=backend_used,
+            model=effective_model,
+            alpha_matting=used_alpha_matting,
+            warning=warning,
         )
 
 

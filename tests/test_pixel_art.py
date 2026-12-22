@@ -5,6 +5,7 @@ Runs fully on CPU without GPU, torch, Hunyuan3D, Blender, or trimesh.
 
 from __future__ import annotations
 
+from collections import deque
 import ast
 import io
 import json
@@ -45,7 +46,11 @@ from pro_studio.infrastructure.pixel_art.pixel_cleaner import (
     binarize_alpha,
     normalize_canvas,
 )
-from pro_studio.infrastructure.pixel_art.procedural_animator import ProceduralAnimator
+from pro_studio.infrastructure.pixel_art.procedural_animator import (
+    ProceduralAnimator,
+    _detect_biped_silhouette,
+    _sprite_bounds,
+)
 from pro_studio.infrastructure.pixel_art.spritesheet_packer import SpriteSheetPacker
 
 _FORBIDDEN_IMPORTS = {"hy3dgen", "hunyuan3d", "bpy", "trimesh", "torch", "blender"}
@@ -127,6 +132,73 @@ def _assert_strict_binary_alpha(testcase: unittest.TestCase, image: Image.Image)
 
 def _darkest_color(colors: tuple[tuple[int, int, int], ...]) -> tuple[int, int, int]:
     return min(colors, key=lambda c: c[0] * 299 + c[1] * 587 + c[2] * 114)
+
+
+def _count_connected_components(image: Image.Image) -> int:
+    """Count 4-connected opaque components in an RGBA image (pure Python/NumPy)."""
+    arr = np.asarray(image.convert("RGBA"), dtype=np.uint8)
+    opaque = arr[..., 3] > 0
+    h, w = opaque.shape
+    visited = np.zeros((h, w), dtype=bool)
+    components = 0
+    for y in range(h):
+        for x in range(w):
+            if not opaque[y, x] or visited[y, x]:
+                continue
+            components += 1
+            queue = deque([(y, x)])
+            visited[y, x] = True
+            while queue:
+                cy, cx = queue.popleft()
+                for ny, nx in ((cy - 1, cx), (cy + 1, cx), (cy, cx - 1), (cy, cx + 1)):
+                    if 0 <= ny < h and 0 <= nx < w and opaque[ny, nx] and not visited[ny, nx]:
+                        visited[ny, nx] = True
+                        queue.append((ny, nx))
+    return components
+
+
+def _make_compact_circle(size: int = 32, radius: int = 10) -> Image.Image:
+    """Build a solid opaque circle (slime/orb-like compact silhouette)."""
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    cx = size // 2
+    cy = size - radius - 2
+    for y in range(size):
+        for x in range(size):
+            if (x - cx) ** 2 + (y - cy) ** 2 <= radius ** 2:
+                img.putpixel((x, y), (70, 190, 120, 255))
+    return img
+
+
+def _make_compact_block(size: int = 32) -> Image.Image:
+    """Build a solid opaque rectangular block (compact creature/crate silhouette)."""
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    for y in range(8, size - 2):
+        for x in range(8, size - 8):
+            img.putpixel((x, y), (180, 110, 60, 255))
+    return img
+
+
+def _make_biped_sprite(size: int = 32, gap_width: int = 4) -> Image.Image:
+    """Build a synthetic biped with solid torso and two clearly separated legs."""
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    cx = size // 2
+    # Head
+    for y in range(4, 10):
+        for x in range(cx - 4, cx + 4):
+            img.putpixel((x, y), (240, 200, 160, 255))
+    # Torso
+    for y in range(10, 20):
+        for x in range(cx - 6, cx + 6):
+            img.putpixel((x, y), (60, 120, 200, 255))
+    # Legs separated by a clear central gap down to the bottom
+    left_gap_end = cx - gap_width // 2
+    right_gap_start = left_gap_end + gap_width
+    for y in range(20, size - 2):
+        for x in range(cx - 6, left_gap_end):
+            img.putpixel((x, y), (30, 60, 120, 255))
+        for x in range(right_gap_start, cx + 6):
+            img.putpixel((x, y), (45, 80, 145, 255))
+    return img
 
 
 def _build_isolated_pixel_art_app(output_dir: Path) -> tuple[FastAPI, _FakeBackgroundRemover]:
@@ -540,6 +612,146 @@ class TestPixelArtAnimatorAndPacker(unittest.TestCase):
         with self.assertRaises(ProValidationError):
             packer.pack(base_sprite=base, frames=wrong_frames, config=cfg)
 
+    def test_compact_silhouettes_walk_run_no_center_crack_or_split(self) -> None:
+        animator = ProceduralAnimator()
+        config = PixelArtConfig(
+            resolution=SpriteResolution.R32,
+            category=AssetCategory.CHARACTER_SIDE,
+            generate_animations=(AnimationName.WALK, AnimationName.RUN),
+        )
+        for label, base in (
+            ("circle", _make_compact_circle(32, radius=10)),
+            ("block", _make_compact_block(32)),
+        ):
+            with self.subTest(silhouette=label):
+                base_arr = np.asarray(base, dtype=np.uint8)
+                top, bottom, left, right = _sprite_bounds(base_arr)
+                is_biped, _, _ = _detect_biped_silhouette(base_arr, top, bottom, left, right)
+                self.assertFalse(is_biped, f"Compact {label} must not be classified as biped.")
+
+                base_components = _count_connected_components(base)
+                base_colors = _unique_opaque_colors(base)
+                center_x = (left + right) // 2
+                # Verify the base sprite itself is opaque at the central column.
+                self.assertTrue(np.any(base_arr[top : bottom + 1, center_x, 3] > 0))
+
+                frames_map = animator.generate(base, config)
+                for anim_name in ("walk", "run"):
+                    frames = frames_map[anim_name]
+                    self.assertEqual(len(frames), 4)
+                    raw_frames: list[bytes] = []
+                    for idx, frame in enumerate(frames):
+                        self.assertEqual(frame.size, (32, 32))
+                        self.assertEqual(frame.mode, "RGBA")
+                        _assert_strict_binary_alpha(self, frame)
+                        self.assertTrue(_unique_opaque_colors(frame).issubset(base_colors))
+
+                        f_arr = np.asarray(frame, dtype=np.uint8)
+                        # No vertical transparent column/crack in the central axis where base was opaque.
+                        center_col_alpha = f_arr[:, center_x, 3] > 0
+                        self.assertTrue(
+                            np.any(center_col_alpha),
+                            f"{label} {anim_name}[{idx}] opened a fully transparent central column.",
+                        )
+                        opaque_ys = np.where(center_col_alpha)[0]
+                        self.assertEqual(
+                            int(opaque_ys.max() - opaque_ys.min() + 1),
+                            int(opaque_ys.size),
+                            f"{label} {anim_name}[{idx}] opened an internal gap along center_x={center_x}.",
+                        )
+                        # Check the central band never splits a row into disconnected left/right halves.
+                        for y in range(f_arr.shape[0]):
+                            row_alpha = f_arr[y, :, 3] > 0
+                            if row_alpha[center_x]:
+                                continue
+                            has_left = bool(np.any(row_alpha[:center_x]))
+                            has_right = bool(np.any(row_alpha[center_x + 1 :]))
+                            self.assertFalse(
+                                has_left and has_right,
+                                f"{label} {anim_name}[{idx}] row y={y} split across central axis x={center_x}.",
+                            )
+
+                        self.assertLessEqual(
+                            _count_connected_components(frame),
+                            base_components,
+                            f"{label} {anim_name}[{idx}] increased connected components.",
+                        )
+                        raw_frames.append(frame.tobytes())
+                    self.assertGreater(
+                        len(set(raw_frames)),
+                        1,
+                        f"{label} {anim_name} produced identical frames.",
+                    )
+
+    def test_biped_silhouette_walk_run_keeps_torso_connected(self) -> None:
+        animator = ProceduralAnimator()
+        config = PixelArtConfig(
+            resolution=SpriteResolution.R32,
+            category=AssetCategory.CHARACTER_SIDE,
+            generate_animations=(AnimationName.WALK, AnimationName.RUN),
+        )
+        for gap_width in (2, 4):
+            with self.subTest(gap_width=gap_width):
+                base = _make_biped_sprite(32, gap_width=gap_width)
+                base_arr = np.asarray(base, dtype=np.uint8)
+                top, bottom, left, right = _sprite_bounds(base_arr)
+                is_biped, split_x, legs_start_y = _detect_biped_silhouette(base_arr, top, bottom, left, right)
+                self.assertTrue(is_biped, f"Biped (gap={gap_width}) should be detected as biped.")
+                self.assertTrue(
+                    np.all(base_arr[legs_start_y : bottom + 1, split_x, 3] == 0),
+                    "Detected split_x must lie inside the transparent leg gap.",
+                )
+
+                base_components = _count_connected_components(base)
+                self.assertEqual(base_components, 1)
+                frames_map = animator.generate(base, config)
+                for anim_name in ("walk", "run"):
+                    frames = frames_map[anim_name]
+                    raw_frames: list[bytes] = []
+                    for idx, frame in enumerate(frames):
+                        self.assertEqual(frame.size, (32, 32))
+                        _assert_strict_binary_alpha(self, frame)
+                        self.assertLessEqual(
+                            _count_connected_components(frame),
+                            base_components,
+                            f"Biped (gap={gap_width}) {anim_name}[{idx}] disconnected torso/legs.",
+                        )
+                        raw_frames.append(frame.tobytes())
+                    self.assertGreater(len(set(raw_frames)), 1)
+
+    def test_static_only_domain_animator_and_packer(self) -> None:
+        cfg = PixelArtConfig(
+            resolution=SpriteResolution.R32,
+            category=AssetCategory.ITEM_PROP,
+            palette=PalettePreset.GAMEBOY,
+            static_only=True,
+        )
+        self.assertTrue(cfg.static_only)
+        self.assertEqual(cfg.generate_animations, ())
+        self.assertEqual(cfg.animation_specs, ())
+
+        base = _make_compact_circle(32, radius=8)
+        animator = ProceduralAnimator()
+        frames = animator.generate(base, cfg)
+        self.assertEqual(frames, {})
+
+        packer = SpriteSheetPacker()
+        packed = packer.pack(base_sprite=base, frames=frames, config=cfg)
+        self.assertEqual(packed.base_image.size, (32, 32))
+        self.assertEqual(packed.spritesheet_image.size, (32, 32))
+        self.assertEqual(packed.spritesheet_image.tobytes(), base.tobytes())
+        self.assertEqual(packed.manifest["animations"], {})
+        self.assertEqual(
+            packed.manifest["meta"],
+            {
+                "image": "spritesheet.png",
+                "frame_width": 32,
+                "frame_height": 32,
+                "pivot": {"x": 0.5, "y": 0.5},
+                "palette_colors": 4,
+            },
+        )
+
 
 class TestPixelArtBackgroundRemover(unittest.TestCase):
     """Tests CPU background removal adapter and Pillow/NumPy fallback."""
@@ -564,6 +776,9 @@ class TestPixelArtBackgroundRemover(unittest.TestCase):
                 img.putpixel((x, y), (100, 20, 20, 255))
 
         with patch(
+            "pro_studio.infrastructure.pixel_art.bg_remover_adapter._load_rembg",
+            side_effect=ImportError("mocked offline"),
+        ), patch(
             "pro_studio.infrastructure.pixel_art.bg_remover_adapter._load_free_vision",
             side_effect=ImportError("no free vision"),
         ):
@@ -678,6 +893,33 @@ class TestPixelArtApiAndRepository(unittest.TestCase):
         self.assertEqual(self.fake_remover.calls, 0)
         self.assertEqual(list(response.json()["animations"].keys()), ["idle"])
 
+    def test_process_endpoint_static_only_item_prop(self) -> None:
+        png_bytes = _encode_png(_make_compact_circle(64, radius=16))
+        response = self.client.post(
+            "/api/pro/pixel-art/process",
+            files={"file": ("potion.png", png_bytes, "image/png")},
+            data={
+                "resolution": "32",
+                "category": "item_prop",
+                "palette": "pico8",
+                "static_only": "true",
+                "animations": " , ",
+                "remove_bg": "false",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["category"], "item_prop")
+        self.assertEqual(body["pivot"], {"x": 0.5, "y": 0.5})
+        self.assertEqual(body["animations"], {})
+        self.assertEqual(body["manifest"]["animations"], {})
+        repo = FilesystemPixelArtRepository(self.pro_output)
+        sheet_path = repo.prepare_asset_dir(body["id"]) / "spritesheet.png"
+        base_path = repo.prepare_asset_dir(body["id"]) / "sprite_base.png"
+        with Image.open(sheet_path) as sheet_img, Image.open(base_path) as base_img:
+            self.assertEqual(sheet_img.size, (32, 32))
+            self.assertEqual(sheet_img.tobytes(), base_img.tobytes())
+
     def test_process_endpoint_validation_errors(self) -> None:
         valid_png = _encode_png(_make_character_image(64))
         invalid_cases = [
@@ -773,6 +1015,9 @@ class TestPixelArtApiAndRepository(unittest.TestCase):
         self.assertEqual(client.get("/api/pro/pixel-art/options").status_code, 200)
 
         with patch(
+            "pro_studio.infrastructure.pixel_art.bg_remover_adapter._load_rembg",
+            side_effect=ImportError("mocked offline"),
+        ), patch(
             "pro_studio.infrastructure.pixel_art.bg_remover_adapter._load_free_vision",
             side_effect=ImportError("mocked offline"),
         ):

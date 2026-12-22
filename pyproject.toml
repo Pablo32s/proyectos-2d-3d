@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "studio-3d-pro"
+version = "0.1.0"
+description = "Game-ready 3D & 2D Pixel Art Pro Studio built cleanly on top of the read-only Free submodule."
+requires-python = ">=3.10"
+
+[project.scripts]
+studio-3d-pro = "pro_studio.cli:main"
+studio-3d-pro-install = "pro_studio.launcher:main"
+
+[tool.setuptools]
+py-modules = ["app_pro"]
+include-package-data = true
+
+[tool.setuptools.packages.find]
+include = ["pro_studio*"]
+
+[tool.setuptools.package-data]
+"pro_studio.ui" = ["*.html", "*.js", "*.svg"]
+"pro_studio.infrastructure.blender" = ["*.py"]

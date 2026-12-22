@@ -1,8 +1,15 @@
-/* Isolated vanilla JS controller for the standalone Remove BG tab (CPU only). */
+/* Isolated vanilla JS controller for the standalone Remove BG tab (CPU ONNX via rembg). */
 (() => {
   'use strict';
 
   const REMOVE_BG_URL = '/api/pro/remove-bg';
+  const REMOVE_BG_OPTIONS_URL = '/api/pro/remove-bg/options';
+  const BACKDROP_CLASSES = {
+    checker: 'checker-bg',
+    black: 'bg-black',
+    white: 'bg-white',
+    green: 'bg-green',
+  };
 
   function byId(id) {
     return document.getElementById(id);
@@ -32,15 +39,21 @@
     if (!form) return;
 
     const fileInput = byId('rbg-file');
+    const modelSelect = byId('rbg-model');
+    const alphaMattingCheck = byId('rbg-alpha-matting');
     const autocropCheck = byId('rbg-autocrop');
     const submitBtn = byId('rbg-submit-btn');
     const alertBox = byId('rbg-alert');
+    const warningBox = byId('rbg-warning');
+    const backendBadge = byId('rbg-backend-badge');
     const progressWrap = byId('rbg-progress');
     const progressFill = byId('rbg-progress-fill');
     const progressStage = byId('rbg-progress-stage');
 
     const emptyBox = byId('rbg-empty');
     const resultBox = byId('rbg-result');
+    const backdropBox = byId('rbg-backdrop');
+    const bgSwitcher = byId('rbg-bg-switcher');
     const previewImg = byId('rbg-preview');
     const statsBox = byId('rbg-stats');
     const downloadLink = byId('rbg-download');
@@ -59,6 +72,42 @@
       alertBox.hidden = true;
     }
 
+    function showWarning(message) {
+      if (!warningBox) return;
+      if (typeof message === 'string' && message.trim()) {
+        warningBox.textContent = message.trim();
+        warningBox.hidden = false;
+      } else {
+        warningBox.textContent = '';
+        warningBox.hidden = true;
+      }
+    }
+
+    function updateBackendBadge(backendUsed, warning) {
+      if (!backendBadge) return;
+      const label = typeof backendUsed === 'string' && backendUsed.trim()
+        ? backendUsed.trim()
+        : 'unknown';
+      const isFallback = label.startsWith('fallback:');
+      const hasWarning = typeof warning === 'string' && warning.trim().length > 0;
+      backendBadge.textContent = 'Backend: ' + label;
+      backendBadge.className = 'badge ' + (isFallback || hasWarning ? 'warn' : 'ok');
+      backendBadge.hidden = false;
+    }
+
+    function setBackdrop(mode) {
+      if (!backdropBox) return;
+      const safeMode = Object.prototype.hasOwnProperty.call(BACKDROP_CLASSES, mode)
+        ? mode
+        : 'checker';
+      backdropBox.className = 'nobg-backdrop ' + BACKDROP_CLASSES[safeMode];
+      if (!bgSwitcher) return;
+      const buttons = bgSwitcher.querySelectorAll('button[data-bg]');
+      buttons.forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.bg === safeMode ? 'true' : 'false');
+      });
+    }
+
     function setProgress(active, percent, stageText) {
       if (!progressWrap) return;
       progressWrap.hidden = !active;
@@ -74,9 +123,10 @@
       if (!statsBox) return;
       statsBox.innerHTML = '';
       const items = [
+        ['Backend', String(data.backend_used || 'unknown')],
+        ['Model', String(data.model || 'birefnet-general')],
+        ['Alpha matting', data.alpha_matting ? 'on' : 'off'],
         ['Dimensions', data.width + 'x' + data.height + ' px'],
-        ['Width', data.width + ' px'],
-        ['Height', data.height + ' px'],
         ['Auto-crop', data.autocropped ? 'enabled' : 'off'],
         ['File', String(data.filename || 'cutout.png')],
       ];
@@ -93,9 +143,37 @@
       });
     }
 
+    async function loadOptions() {
+      if (!modelSelect) return;
+      try {
+        const response = await fetch(REMOVE_BG_OPTIONS_URL);
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!data || !Array.isArray(data.models) || !data.models.length) return;
+        const previous = modelSelect.value;
+        modelSelect.innerHTML = '';
+        data.models.forEach((entry) => {
+          if (!entry || typeof entry.id !== 'string') return;
+          const opt = document.createElement('option');
+          opt.value = entry.id;
+          const title = typeof entry.label === 'string' && entry.label ? entry.label : entry.id;
+          const desc = typeof entry.description === 'string' && entry.description
+            ? ' — ' + entry.description
+            : '';
+          opt.textContent = title + desc;
+          modelSelect.appendChild(opt);
+        });
+        const target = previous || data.default_model || '';
+        if (target) modelSelect.value = target;
+      } catch (_err) {
+        // Keep static HTML options if options endpoint is temporarily unreachable.
+      }
+    }
+
     async function handleSubmit(event) {
       event.preventDefault();
       clearAlert();
+      showWarning('');
 
       const file = fileInput && fileInput.files ? fileInput.files[0] : null;
       if (!file) {
@@ -103,13 +181,21 @@
         return;
       }
 
+      const selectedModel = modelSelect && modelSelect.value
+        ? modelSelect.value
+        : 'birefnet-general';
+      const alphaMatting = Boolean(alphaMattingCheck && alphaMattingCheck.checked);
+      const autocrop = Boolean(autocropCheck && autocropCheck.checked);
+
       const formData = new FormData();
       formData.append('image', file);
-      formData.append('autocrop', autocropCheck && autocropCheck.checked ? 'true' : 'false');
+      formData.append('model', selectedModel);
+      formData.append('alpha_matting', alphaMatting ? 'true' : 'false');
+      formData.append('autocrop', autocrop ? 'true' : 'false');
 
       const thisRequest = ++requestToken;
       if (submitBtn) submitBtn.disabled = true;
-      setProgress(true, 35, 'Removing background...');
+      setProgress(true, 35, 'Removing background with ' + selectedModel + '...');
 
       try {
         const response = await fetch(REMOVE_BG_URL, {
@@ -141,6 +227,8 @@
           downloadLink.hidden = false;
         }
 
+        updateBackendBadge(data.backend_used, data.warning);
+        showWarning(data.warning);
         renderStats(data);
         if (emptyBox) emptyBox.hidden = true;
         if (resultBox) resultBox.hidden = false;
@@ -157,6 +245,16 @@
       }
     }
 
+    if (bgSwitcher) {
+      bgSwitcher.addEventListener('click', (event) => {
+        const button = event.target.closest('button[data-bg]');
+        if (!button) return;
+        setBackdrop(button.dataset.bg);
+      });
+    }
+
+    setBackdrop('checker');
+    loadOptions();
     form.addEventListener('submit', handleSubmit);
   }
 

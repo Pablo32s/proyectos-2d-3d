@@ -54,6 +54,7 @@ class HumanoidResponseDTO:
     glb_url: str
     fbx_url: Optional[str]
     seconds: float
+    warnings: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -68,6 +69,7 @@ class HumanoidResponseDTO:
             "glb_url": self.glb_url,
             "fbx_url": self.fbx_url,
             "seconds": self.seconds,
+            "warnings": list(self.warnings),
         }
 
 
