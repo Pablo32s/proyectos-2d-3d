@@ -9,11 +9,11 @@ Scaffold the private **Pro** repository (`studio-3d-pro`) in this root, consumin
 | Item | State |
 | :--- | :--- |
 | Root working dir | `/home/pabloponce/proyectos-2d-3d` |
-| Pro git repo | Initialized — `main` @ `d5488ee`; private GitHub remote (`origin`) configured; active branch `feat/pro-remove-bg-rembg` |
+| Pro git repo | `main` (protected principal) + `desarrollo` (single working branch synced with `main`); private GitHub remote (`origin`) configured; all merged `feat/*` branches deleted |
 | Free checkout | Git submodule at `hunyuan3d-local-studio/` (`.gitmodules` → `https://github.com/Pablo32s/hunyuan3d-local-studio.git`), pinned @ `7a69456` |
 | Free branch | Restored to pinned commit `7a69456` (`main` and `feat/fix-albedo-hunyuan3d-paint`, pushed to `origin/main`); zero tracked edits in submodule |
 | Pro code | B1 game_creature + Pixel Art Fase 1 (Bloques A + C + hotfix `walk`/`run` + `static_only`) + Remove BG (`rembg` 2.0.86 CPU ONNX) + B2 Fase 1 Humanoide Modular (MPFB2) + Pro installer/launcher con reinicio limpio y anti-caché; **139/139 tests green** |
-| Root `CONTEXT.md` | Updated with `feat/pro-remove-bg-rembg` (launcher, anti-cache, resolved submodule pin) |
+| Root `CONTEXT.md` | Updated after repo cleanup (completed `.md` specs removed, `main` + `desarrollo` branch layout) |
 
 ### Hard Rules
 
@@ -54,7 +54,7 @@ Never mix pipelines or results: each category has incompatible math, topology, a
 | **Pixel Art Fase 1** | `especificaci_n_m_dulo_pixel_art_pro.md` (Bloques A + C) | ✅ **Implemented and tested** (hotfix `walk`/`run` sin grieta central + `static_only` aplicados; suite completa **139/139 verde**) |
 | **Remove BG Tool** | Standalone tab (`feat/pro-remove-bg-tool`) | ✅ **Implemented and tested** (merged @ `62992aa`; upgraded on `feat/pro-remove-bg-rembg`) |
 | **Remove BG `rembg` Upgrade** | Cached CPU ONNX `rembg` 2.0.86 (`feat/pro-remove-bg-rembg`) | ✅ **Implemented and tested** (`14/14 tests green` in `tests/test_remove_bg.py`) |
-| **Bloque B2 Fase 1 (Pro)** | `odd/tasks/b2-humanoide-modular.md` (MPFB2 body + builtin rig + GLB/FBX) | ✅ **Implemented and smoke-tested** (merged @ `d5488ee`; `14/14 tests green` in `tests/test_humanoid.py`; real Blender 5.2.3 LTS smoke test passed) |
+| **Bloque B2 Fase 1 (Pro)** | MPFB2 body + builtin rig + GLB/FBX (merged @ `d5488ee`, spec doc removed) | ✅ **Implemented and smoke-tested** (`14/14 tests green` in `tests/test_humanoid.py`; real Blender 5.2.3 LTS smoke test passed) |
 | **Pro Launcher & Anti-Cache** | `pro_studio/cli.py`, `pro_studio/launcher.py`, `pyproject.toml`, `app_factory.py` | ✅ **Implemented, installed & tested** (`studio-3d-pro` desktop/CLI launcher installed on port `8750`, clean restart + `PYTHONDONTWRITEBYTECODE=1` + `Cache-Control: no-store` + `?v=` cache-busting; `10/10` tests in `tests/test_pro_launcher.py`) |
 | **Bloque B2 Fase 2 (Pro)** | `PRO_01_HUMANOID_MPFB2_SPEC` (wardrobe/hair packs + RGB color masks) | ⏳ **Future / not started** (`POST /api/pro/game-humanoid` stays HTTP 501) |
 
@@ -80,7 +80,7 @@ Never mix pipelines or results: each category has incompatible math, topology, a
   - `tests/test_remove_bg.py`: 14 CPU-only tests (AST isolation, shared session cache, `alpha_matting` kwargs + safe retry, explicit `fallback:border_color` warning, invalid model rejection, options endpoint, full-res soft alpha, forwarded `model`/`alpha_matting`, `autocrop=true`, empty foreground 400, 400/422 validation, 500 error mapping, filename sanitization & UUID traversal guards, `GET /pro-static/remove_bg.js` HTTP 200 + mounted endpoint). `tests/test_pixel_art.py` patches `_load_rembg` in its two offline fallback tests so zero ONNX models download during unittest.
   - Full suite: **124/124 tests green in 1.271s**; `node --check pro_studio/ui/remove_bg.js` OK.
 - ✅ **B2 Fase 1 — Humanoide Modular con MPFB2 (`feat/pro-humanoid-mpfb2`, endurecido para Godot 4 / Fase 2):**
-  - Spec: `odd/tasks/b2-humanoide-modular.md` (Fase 1 implementada; Fase 2 de packs de ropa/pelo y máscaras RGB documentada como futuro).
+  - Spec: B2 Fase 1 completed and merged (tracking doc removed; Fase 2 de packs de ropa/pelo y máscaras RGB pendiente en `B_pro_paso_b2_ensamblador_modular_humanoide_mpfb2.md`).
   - Dominio: `pro_studio/domain/humanoid.py` (`HumanoidMorphology` `0..1` + `height_m` `1.2..2.2`, `HumanoidRigType` con rigs estándar reales de `bl_ext.blender_org.mpfb` más `none`, `HumanoidTargetEngine`: `universal_glb`/`godot`/`unity`, `HumanoidSpec`, `HumanoidMetrics` con `warnings: tuple[str, ...] = ()` opcional) y `pro_studio/domain/humanoid_ports.py` (`HumanoidGeneratorPort`, `HumanoidRepositoryPort`).
   - Infraestructura: `pro_studio/infrastructure/blender/mpfb2_humanoid_worker.py` (invocado **sin** `--factory-startup` para descubrir `bl_ext.blender_org.mpfb`; pipeline modular de 5 etapas: 1. morfología → 2. hook Fase 2 para piel/ojos/pelo/ropa con helpers activos → 3. rig + hook transferencia de pesos → 4. horneado shape keys `apply_mix=True` + `Hide helpers` + limpieza `custom_shape`/huérfanos → 5. normalización física `Z = 0`/altura exacta con `transform_apply`, `Limit Total` 4 + `Normalize All` en `BONE_DEFORM`, validación `Principled BSDF` para glTF y export `.glb` con `export_def_bones=True` + `.fbx` opcional, emitiendo métricas JSON con `warnings`), `pro_studio/infrastructure/mpfb2_blender_adapter.py` y `pro_studio/infrastructure/humanoid_repository.py`.
   - Aplicación & API: `pro_studio/application/humanoid_dtos.py`, `pro_studio/application/use_cases/generate_humanoid.py`, `pro_studio/api/humanoid_schemas.py`, `pro_studio/api/humanoid_routes.py` montado en `pro_studio/api/app_factory.py` (`GET /api/pro/humanoid/options` y `POST /api/pro/humanoid/generate`, con `warnings: list[str]` opcional retrocompatible). Placeholder `POST /api/pro/game-humanoid` (HTTP 501) intacto.
@@ -98,8 +98,8 @@ Never mix pipelines or results: each category has incompatible math, topology, a
   - `pro_studio/launcher.py` + `pro_studio/ui/app-icon.svg` + `pyproject.toml`: instalador multiplataforma (Linux/macOS/Windows) con `--install-shortcut` / `--uninstall-shortcut` y consola `studio-3d-pro` / `studio-3d-pro-install`. Instalado en `~/.local/share/applications/studio-3d-pro.desktop` (con `systemd-run --user --scope` y `-B`), `~/.local/share/icons/hicolor/scalable/apps/studio-3d-pro.svg` y `~/.local/bin/studio-3d-pro`.
   - `pro_studio/api/app_factory.py` + `app_pro.py`: middleware HTTP que envía `Cache-Control: no-store, no-cache, must-revalidate, max-age=0`, `Pragma: no-cache` y `Expires: 0` en `/`, `/free`, `/pro-static/*` y `/api/pro/*`, más inyección dinámica `?v=<boot>-<max_mtime_ns>` en `/pro-static/*.js` y `/pro-static/sprite.svg#...` en `pro_index.html`. Los pesos descargados en `~/.u2net/` y cachés de modelos HuggingFace/Hunyuan3D **no** se borran en cada apertura.
   - `tests/test_pro_launcher.py`: 10 tests cubriendo matching de cmdline, reinicio SIGTERM/SIGKILL, rechazo a matar procesos ajenos, install/uninstall Linux/macOS/Windows, resolución de venv, inyección de `?v=` y headers `no-store` en app montada.
-- ✅ **Estado de git:** submódulo `hunyuan3d-local-studio/` restaurado al commit pineado `7a69456` sin modificar archivos internos; cambios de `feat/pro-remove-bg-rembg` listos para commit y push.
+- ✅ **Estado de git:** submódulo `hunyuan3d-local-studio/` restaurado al commit pineado `7a69456` sin modificar archivos internos; todas las ramas `feat/*` mergeadas en `main` (`77272c1`) y eliminadas.
 
 ## 6. Next Move (Hand-off)
 
-Launch **Studio 3D Pro** from the application menu or `studio-3d-pro` to verify live restart + zero-cache behavior across Remove BG, Pixel Art, and Humanoid tabs. When satisfied, merge `feat/pro-remove-bg-rembg` into `main` (and push `main` if desired). Phase 2 (wardrobe/hair packs + RGB team Color-ID masks) remains deferred until explicitly requested.
+Work on `desarrollo` and open a Pull Request into protected `main`. Remaining roadmap docs in root: `B_especificaci_n_de_modo_game_ready_y_arquitectura_pro.md` (§5), `B_pro_paso_b2_ensamblador_modular_humanoide_mpfb2.md` (Fase 2), `especificaci_n_m_dulo_pixel_art_pro.md` (Fase 2 + §7 prompt), and `hoja_de_ruta_maestra_free_y_pro.md` (A2, A4, B2 Fase 2, B3).
