@@ -1,4 +1,4 @@
-"""Pure domain value objects for B2 Phase 1 modular humanoids (MPFB2).
+"""Pure domain value objects for B2 modular humanoids (Phase 1 + Phase 2 MPFB2).
 
 Strictly CPU/stdlib only: zero imports of bpy, torch, hy3dgen, or trimesh.
 """
@@ -8,15 +8,37 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from enum import Enum
+from pathlib import Path
 from typing import Any, Mapping
 
 from pro_studio.domain.errors import ProValidationError
+from pro_studio.domain.humanoid_vos import (
+    ALLOWED_ACCESSORY_EXTENSIONS,
+    DEFAULT_ACCENT_HEX,
+    DEFAULT_HAIR_PRESET,
+    DEFAULT_OUTFIT_PRESET,
+    DEFAULT_PRIMARY_HEX,
+    DEFAULT_SECONDARY_HEX,
+    AccessoryPresetInfo,
+    HumanoidSocket,
+    SocketAccessoryBinding,
+    TeamColorPalette,
+    WardrobePresetInfo,
+    hex_to_rgb_tuple,
+    normalize_socket_bindings,
+    validate_hex_color,
+    validate_preset_slug,
+)
 
 MORPH_MIN = 0.0
 MORPH_MAX = 1.0
 HEIGHT_MIN_M = 1.2
 HEIGHT_MAX_M = 2.2
 ALLOWED_HUMANOID_FILENAMES: frozenset[str] = frozenset({"humanoid.glb", "humanoid.fbx"})
+
+_RIG_PRESET_ALIASES: dict[str, str] = {
+    "rigify_game": "game_engine",
+}
 
 
 def _validate_float_in_range(name: str, value: Any, lo: float, hi: float) -> float:
@@ -38,6 +60,19 @@ def _validate_non_negative_int(name: str, value: Any) -> int:
     return value
 
 
+def _validate_str_tuple(name: str, raw: Any) -> tuple[str, ...]:
+    if not isinstance(raw, (list, tuple)):
+        raise ProValidationError(f"{name} metric must be a list of strings.")
+    cleaned: list[str] = []
+    for item in raw:
+        if not isinstance(item, str):
+            raise ProValidationError(f"Each {name} entry must be a string.")
+        text = item.strip()
+        if text:
+            cleaned.append(text)
+    return tuple(cleaned)
+
+
 class HumanoidRigType(str, Enum):
     """Verified standard built-in rigs shipped with bl_ext.blender_org.mpfb, plus none."""
 
@@ -53,6 +88,8 @@ class HumanoidRigType(str, Enum):
 
     @classmethod
     def parse(cls, value: Any) -> "HumanoidRigType":
+        if isinstance(value, cls):
+            return value
         if not isinstance(value, str):
             raise ProValidationError("rig_type must be a string.")
         normalized = value.strip().lower()
@@ -61,6 +98,15 @@ class HumanoidRigType(str, Enum):
         except ValueError as exc:
             allowed = [item.value for item in cls]
             raise ProValidationError(f"rig_type must be one of {allowed}.") from exc
+
+    @classmethod
+    def parse_with_aliases(cls, value: Any) -> "HumanoidRigType":
+        """Parse a rig identifier accepting Phase 2 spec aliases like ``rigify_game``."""
+        if isinstance(value, str):
+            alias = _RIG_PRESET_ALIASES.get(value.strip().lower())
+            if alias is not None:
+                return cls(alias)
+        return cls.parse(value)
 
     @property
     def label(self) -> str:
@@ -81,7 +127,7 @@ _RIG_LABELS: dict[HumanoidRigType, str] = {
 
 
 class HumanoidTargetEngine(str, Enum):
-    """Target engine export presets supported by B2 Phase 1."""
+    """Target engine export presets supported by the humanoid pipeline."""
 
     UNIVERSAL_GLB = "universal_glb"
     GODOT = "godot"
@@ -89,6 +135,8 @@ class HumanoidTargetEngine(str, Enum):
 
     @classmethod
     def parse(cls, value: Any) -> "HumanoidTargetEngine":
+        if isinstance(value, cls):
+            return value
         if not isinstance(value, str):
             raise ProValidationError("target_engine must be a string.")
         normalized = value.strip().lower()
@@ -146,12 +194,16 @@ class HumanoidMorphology:
 
 @dataclass(frozen=True)
 class HumanoidSpec:
-    """Complete immutable specification for generating a Phase 1 humanoid asset."""
+    """Complete immutable specification for generating a Phase 1/2 modular humanoid asset."""
 
     morphology: HumanoidMorphology = field(default_factory=HumanoidMorphology)
     rig_type: HumanoidRigType = HumanoidRigType.GAME_ENGINE
     target_engine: HumanoidTargetEngine = HumanoidTargetEngine.UNIVERSAL_GLB
     export_fbx: bool = False
+    outfit_preset: str = DEFAULT_OUTFIT_PRESET
+    hair_preset: str = DEFAULT_HAIR_PRESET
+    team_colors: TeamColorPalette = field(default_factory=TeamColorPalette)
+    socket_accessories: tuple[SocketAccessoryBinding, ...] = ()
 
     def __post_init__(self) -> None:
         if not isinstance(self.morphology, HumanoidMorphology):
@@ -162,6 +214,23 @@ class HumanoidSpec:
             raise ProValidationError("target_engine must be a HumanoidTargetEngine.")
         if not isinstance(self.export_fbx, bool):
             raise ProValidationError("export_fbx must be a boolean.")
+        object.__setattr__(
+            self, "outfit_preset", validate_preset_slug("outfit_preset", self.outfit_preset)
+        )
+        object.__setattr__(
+            self, "hair_preset", validate_preset_slug("hair_preset", self.hair_preset)
+        )
+        if not isinstance(self.team_colors, TeamColorPalette):
+            raise ProValidationError("team_colors must be a TeamColorPalette instance.")
+        object.__setattr__(
+            self,
+            "socket_accessories",
+            normalize_socket_bindings(self.socket_accessories),
+        )
+
+    @property
+    def socket_accessories_map(self) -> dict[str, Path]:
+        return {binding.socket.value: binding.asset_path for binding in self.socket_accessories}
 
     def to_worker_config(self) -> dict[str, Any]:
         return {
@@ -170,6 +239,13 @@ class HumanoidSpec:
             "rig_type": self.rig_type.value,
             "target_engine": self.target_engine.value,
             "export_fbx": self.export_fbx,
+            "outfit_preset": self.outfit_preset,
+            "hair_preset": self.hair_preset,
+            "team_colors": self.team_colors.to_dict(),
+            "socket_accessories": {
+                binding.socket.value: str(binding.asset_path)
+                for binding in self.socket_accessories
+            },
         }
 
 
@@ -184,6 +260,13 @@ class HumanoidMetrics:
     rig_type: str
     files: tuple[str, ...]
     warnings: tuple[str, ...] = ()
+    outfit_preset: str = DEFAULT_OUTFIT_PRESET
+    hair_preset: str = DEFAULT_HAIR_PRESET
+    wardrobe_pieces: tuple[str, ...] = ()
+    cloth_pin_meshes: tuple[str, ...] = ()
+    attached_sockets: tuple[str, ...] = ()
+    bake_team_colors: bool = False
+    bone_names: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "verts", _validate_non_negative_int("verts", self.verts))
@@ -214,16 +297,27 @@ class HumanoidMetrics:
         if "humanoid.glb" not in cleaned:
             raise ProValidationError("Exported humanoid metrics must include 'humanoid.glb'.")
         object.__setattr__(self, "files", tuple(cleaned))
-        if not isinstance(self.warnings, (tuple, list)):
-            raise ProValidationError("warnings metric must be a list of strings.")
-        cleaned_warnings: list[str] = []
-        for item in self.warnings:
-            if not isinstance(item, str):
-                raise ProValidationError("Each warning metric entry must be a string.")
-            text = item.strip()
-            if text:
-                cleaned_warnings.append(text)
-        object.__setattr__(self, "warnings", tuple(cleaned_warnings))
+        object.__setattr__(self, "warnings", _validate_str_tuple("warnings", self.warnings))
+        object.__setattr__(
+            self, "outfit_preset", validate_preset_slug("outfit_preset", self.outfit_preset)
+        )
+        object.__setattr__(
+            self, "hair_preset", validate_preset_slug("hair_preset", self.hair_preset)
+        )
+        object.__setattr__(
+            self, "wardrobe_pieces", _validate_str_tuple("wardrobe_pieces", self.wardrobe_pieces)
+        )
+        object.__setattr__(
+            self, "cloth_pin_meshes", _validate_str_tuple("cloth_pin_meshes", self.cloth_pin_meshes)
+        )
+        object.__setattr__(
+            self, "attached_sockets", _validate_str_tuple("attached_sockets", self.attached_sockets)
+        )
+        if not isinstance(self.bake_team_colors, bool):
+            raise ProValidationError("bake_team_colors metric must be a boolean.")
+        object.__setattr__(
+            self, "bone_names", _validate_str_tuple("bone_names", self.bone_names)
+        )
 
     @classmethod
     def from_dict(cls, payload: Mapping[str, Any]) -> "HumanoidMetrics":
@@ -238,6 +332,9 @@ class HumanoidMetrics:
         raw_warnings = payload.get("warnings", ())
         if not isinstance(raw_warnings, (list, tuple)):
             raise ProValidationError("Worker metrics 'warnings' must be a list of strings.")
+        raw_bake = payload.get("bake_team_colors", False)
+        if not isinstance(raw_bake, bool):
+            raise ProValidationError("Worker metrics 'bake_team_colors' must be a boolean.")
         return cls(
             verts=payload["verts"],
             tris=payload["tris"],
@@ -246,18 +343,48 @@ class HumanoidMetrics:
             rig_type=payload["rig_type"],
             files=files_tuple,
             warnings=tuple(raw_warnings),
+            outfit_preset=payload.get("outfit_preset", DEFAULT_OUTFIT_PRESET),
+            hair_preset=payload.get("hair_preset", DEFAULT_HAIR_PRESET),
+            wardrobe_pieces=tuple(payload.get("wardrobe_pieces", ()))
+            if isinstance(payload.get("wardrobe_pieces", ()), (list, tuple))
+            else payload.get("wardrobe_pieces"),  # type: ignore[arg-type]
+            cloth_pin_meshes=tuple(payload.get("cloth_pin_meshes", ()))
+            if isinstance(payload.get("cloth_pin_meshes", ()), (list, tuple))
+            else payload.get("cloth_pin_meshes"),  # type: ignore[arg-type]
+            attached_sockets=tuple(payload.get("attached_sockets", ()))
+            if isinstance(payload.get("attached_sockets", ()), (list, tuple))
+            else payload.get("attached_sockets"),  # type: ignore[arg-type]
+            bake_team_colors=raw_bake,
+            bone_names=tuple(payload.get("bone_names", ()))
+            if isinstance(payload.get("bone_names", ()), (list, tuple))
+            else payload.get("bone_names"),  # type: ignore[arg-type]
         )
 
 
 __all__ = [
+    "ALLOWED_ACCESSORY_EXTENSIONS",
     "ALLOWED_HUMANOID_FILENAMES",
+    "AccessoryPresetInfo",
+    "DEFAULT_ACCENT_HEX",
+    "DEFAULT_HAIR_PRESET",
+    "DEFAULT_OUTFIT_PRESET",
+    "DEFAULT_PRIMARY_HEX",
+    "DEFAULT_SECONDARY_HEX",
     "HEIGHT_MAX_M",
     "HEIGHT_MIN_M",
     "HumanoidMetrics",
     "HumanoidMorphology",
     "HumanoidRigType",
+    "HumanoidSocket",
     "HumanoidSpec",
     "HumanoidTargetEngine",
     "MORPH_MAX",
     "MORPH_MIN",
+    "SocketAccessoryBinding",
+    "TeamColorPalette",
+    "WardrobePresetInfo",
+    "hex_to_rgb_tuple",
+    "normalize_socket_bindings",
+    "validate_hex_color",
+    "validate_preset_slug",
 ]

@@ -1,0 +1,19 @@
+{
+  "id": "ponytail",
+  "kind": "hair",
+  "label": "Ponytail",
+  "description": "Scalp cap with flowing quad ponytail tagged with cloth_pin.",
+  "pieces": [
+    {
+      "id": "hair_ponytail",
+      "slot": "hair",
+      "label": "Ponytail",
+      "mesh": "hair.obj",
+      "albedo_neutral": "hair_albedo_neutral.png",
+      "color_mask": "hair_color_mask.png",
+      "loose_cloth": true,
+      "roughness": 0.6,
+      "cloth_pin_top_ratio": 0.55
+    }
+  ]
+}

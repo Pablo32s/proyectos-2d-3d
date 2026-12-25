@@ -15,6 +15,7 @@ from pro_studio.domain.errors import (
     ProValidationError,
 )
 from pro_studio.domain.humanoid import HumanoidMetrics, HumanoidSpec
+from pro_studio.infrastructure.wardrobe_catalog import DEFAULT_WARDROBE_ROOT
 
 MPFB_ADDON_ID = "bl_ext.blender_org.mpfb"
 EXIT_MPFB_UNAVAILABLE = 2
@@ -65,12 +66,16 @@ class Mpfb2BlenderAdapter:
         runner: Optional[Callable[..., Any]] = None,
         script_path: Optional[Path] = None,
         addon_probe: Optional[Callable[[], bool]] = None,
+        wardrobe_root: Optional[Path] = None,
     ) -> None:
         self._blender_bin = blender_bin
         self._timeout_s = timeout_s
         self._runner = runner
         self._script_path = Path(script_path) if script_path is not None else None
         self._addon_probe = addon_probe
+        self._wardrobe_root = (
+            Path(wardrobe_root).resolve() if wardrobe_root is not None else DEFAULT_WARDROBE_ROOT
+        )
 
     def _binary(self) -> Optional[str]:
         return self._blender_bin or _default_find_blender_binary()
@@ -124,8 +129,10 @@ class Mpfb2BlenderAdapter:
             tmp_root = Path(tmp_dir)
             config_path = tmp_root / "config.json"
             metrics_path = tmp_root / "metrics.json"
+            worker_config = spec.to_worker_config()
+            worker_config["wardrobe_root"] = str(self._wardrobe_root)
             config_path.write_text(
-                json.dumps(spec.to_worker_config(), indent=2),
+                json.dumps(worker_config, indent=2),
                 encoding="utf-8",
             )
             cmd = [

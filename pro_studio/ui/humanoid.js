@@ -1,10 +1,17 @@
-/* Isolated vanilla JS controller for the B2 Phase 1 Humanoid tab (MPFB2 via backend subprocess). */
+/* Isolated vanilla JS controller for the B2 Phase 2 Humanoid tab (MPFB2 via backend subprocess). */
 (() => {
   'use strict';
 
   const OPTIONS_URL = '/api/pro/humanoid/options';
-  const GENERATE_URL = '/api/pro/humanoid/generate';
+  const GENERATE_URL = '/api/pro/game-humanoid';
+  const LEGACY_GENERATE_URL = '/api/pro/humanoid/generate';
   const SLIDER_KEYS = ['gender', 'age', 'muscle', 'weight', 'proportions', 'height_m'];
+  const COLOR_KEYS = [
+    ['primary_hex', 'hm-primary-hex'],
+    ['secondary_hex', 'hm-secondary-hex'],
+    ['accent_hex', 'hm-accent-hex'],
+  ];
+  const SOCKET_KEYS = ['head', 'spine_03', 'hand_r'];
   const DEFAULT_VALUES = {
     gender: 0.5,
     age: 0.5,
@@ -15,6 +22,12 @@
     rig_type: 'game_engine',
     target_engine: 'universal_glb',
     export_fbx: false,
+    outfit_preset: 'none',
+    hair_preset: 'none',
+    primary_hex: '#2563EB',
+    secondary_hex: '#F8FAFC',
+    accent_hex: '#F59E0B',
+    bake_team_colors: false,
   };
 
   function byId(id) {
@@ -60,6 +73,9 @@
     if (!form) return;
 
     const availabilityBadge = byId('hm-availability');
+    const outfitSelect = byId('hm-outfit');
+    const hairSelect = byId('hm-hair');
+    const bakeColorsCheck = byId('hm-bake-colors');
     const rigSelect = byId('hm-rig');
     const engineSelect = byId('hm-engine');
     const rigHint = byId('hm-rig-hint');
@@ -113,6 +129,14 @@
       }
     }
 
+    function syncColorOutput(inputId) {
+      const input = byId(inputId);
+      const output = byId(inputId + '-val');
+      if (input && output) {
+        output.textContent = String(input.value || '').toUpperCase();
+      }
+    }
+
     function hasRigOption(value) {
       if (!rigSelect) return false;
       return Array.from(rigSelect.options).some((opt) => opt.value === value);
@@ -145,6 +169,20 @@
         if (val !== undefined) input.value = String(val);
         syncSliderOutput(key);
       });
+      if (outfitSelect && defaults.outfit_preset) outfitSelect.value = defaults.outfit_preset;
+      if (hairSelect && defaults.hair_preset) hairSelect.value = defaults.hair_preset;
+      COLOR_KEYS.forEach(([key, inputId]) => {
+        const input = byId(inputId);
+        if (input && defaults[key]) {
+          input.value = String(defaults[key]);
+          syncColorOutput(inputId);
+        }
+      });
+      if (bakeColorsCheck) bakeColorsCheck.checked = Boolean(defaults.bake_team_colors);
+      SOCKET_KEYS.forEach((sock) => {
+        const sel = byId('hm-socket-' + sock);
+        if (sel) sel.value = '';
+      });
       if (rigSelect && defaults.rig_type) rigSelect.value = defaults.rig_type;
       if (engineSelect && defaults.target_engine) engineSelect.value = defaults.target_engine;
       if (exportFbxCheck) exportFbxCheck.checked = Boolean(defaults.export_fbx);
@@ -168,6 +206,39 @@
       }
     }
 
+    function populatePresetSelect(selectEl, items) {
+      if (!selectEl || !Array.isArray(items) || !items.length) return;
+      selectEl.innerHTML = '';
+      items.forEach((item) => {
+        if (!item || typeof item.id !== 'string') return;
+        const opt = document.createElement('option');
+        opt.value = item.id;
+        opt.textContent = typeof item.label === 'string' && item.label.length ? item.label : item.id;
+        selectEl.appendChild(opt);
+      });
+    }
+
+    function populateAccessorySelects(accessories) {
+      const list = Array.isArray(accessories) ? accessories : [];
+      SOCKET_KEYS.forEach((sock) => {
+        const sel = byId('hm-socket-' + sock);
+        if (!sel) return;
+        sel.innerHTML = '';
+        const noneOpt = document.createElement('option');
+        noneOpt.value = '';
+        noneOpt.textContent = 'None';
+        sel.appendChild(noneOpt);
+        list.forEach((acc) => {
+          if (!acc || typeof acc.id !== 'string') return;
+          const opt = document.createElement('option');
+          opt.value = acc.id;
+          const suffix = acc.default_socket === sock ? ' (recommended)' : '';
+          opt.textContent = (acc.label || acc.id) + suffix;
+          sel.appendChild(opt);
+        });
+      });
+    }
+
     function populateOptions(data) {
       setAvailabilityBadge(data);
 
@@ -184,6 +255,12 @@
           }
           syncSliderOutput(key);
         });
+      }
+
+      if (data) {
+        populatePresetSelect(outfitSelect, data.outfits);
+        populatePresetSelect(hairSelect, data.hairs);
+        populateAccessorySelects(data.accessories);
       }
 
       if (rigSelect && data && Array.isArray(data.rigs) && data.rigs.length) {
@@ -209,13 +286,12 @@
       }
 
       if (data && data.defaults && typeof data.defaults === 'object') {
-        if (typeof data.defaults.rig_type === 'string') defaults.rig_type = data.defaults.rig_type;
-        if (typeof data.defaults.target_engine === 'string') {
-          defaults.target_engine = data.defaults.target_engine;
-        }
-        if (typeof data.defaults.export_fbx === 'boolean') {
-          defaults.export_fbx = data.defaults.export_fbx;
-        }
+        const d = data.defaults;
+        ['rig_type', 'target_engine', 'outfit_preset', 'hair_preset', 'primary_hex', 'secondary_hex', 'accent_hex'].forEach((k) => {
+          if (typeof d[k] === 'string') defaults[k] = d[k];
+        });
+        if (typeof d.export_fbx === 'boolean') defaults.export_fbx = d.export_fbx;
+        if (typeof d.bake_team_colors === 'boolean') defaults.bake_team_colors = d.bake_team_colors;
       }
 
       applyDefaults();
@@ -248,11 +324,24 @@
       const secondsText = Number.isFinite(Number(data.seconds))
         ? Number(data.seconds).toFixed(2) + ' s'
         : String(data.seconds);
+      const colorMode = data.bake_team_colors ? 'Baked albedo' : 'RGB ID mask';
+      const socketsText = Array.isArray(data.attached_sockets) && data.attached_sockets.length
+        ? data.attached_sockets.join(', ')
+        : 'none';
+      const clothPinText = Array.isArray(data.cloth_pin_meshes) && data.cloth_pin_meshes.length
+        ? String(data.cloth_pin_meshes.length)
+        : '0';
+
       const items = [
         ['Vertices', formatNumber(data.verts)],
         ['Triangles', formatNumber(data.tris)],
         ['Bones', formatNumber(data.bones)],
         ['Height', heightText],
+        ['Outfit', String(data.outfit_preset || 'none')],
+        ['Hair', String(data.hair_preset || 'none')],
+        ['Colors', colorMode],
+        ['Sockets', socketsText],
+        ['Cloth Pin', clothPinText],
         ['Rig', String(data.rig_type || 'none')],
         ['Engine', String(data.target_engine || 'universal_glb')],
         ['Time', secondsText],
@@ -270,30 +359,58 @@
       });
     }
 
+    async function postHumanoid(payload) {
+      let response = await fetch(GENERATE_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (response.status === 501) {
+        response = await fetch(LEGACY_GENERATE_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+      }
+      return response;
+    }
+
     async function handleSubmit(event) {
       event.preventDefault();
       clearAlert();
+
+      const socketAccessories = {};
+      SOCKET_KEYS.forEach((sock) => {
+        const sel = byId('hm-socket-' + sock);
+        if (sel && sel.value) {
+          socketAccessories[sock] = sel.value;
+        }
+      });
 
       const payload = {
         rig_type: rigSelect ? rigSelect.value : defaults.rig_type,
         target_engine: engineSelect ? engineSelect.value : defaults.target_engine,
         export_fbx: Boolean(exportFbxCheck && exportFbxCheck.checked),
+        outfit_preset: outfitSelect ? outfitSelect.value : defaults.outfit_preset,
+        hair_preset: hairSelect ? hairSelect.value : defaults.hair_preset,
+        bake_team_colors: Boolean(bakeColorsCheck && bakeColorsCheck.checked),
+        socket_accessories: socketAccessories,
       };
       SLIDER_KEYS.forEach((key) => {
         const input = byId('hm-' + key);
         payload[key] = input ? Number(input.value) : defaults[key];
       });
+      COLOR_KEYS.forEach(([key, inputId]) => {
+        const input = byId(inputId);
+        payload[key] = input ? String(input.value).toUpperCase() : defaults[key];
+      });
 
       const thisRequest = ++requestToken;
       if (generateBtn) generateBtn.disabled = true;
-      setProgress(true, 35, 'Generating humanoid in Blender + MPFB2...');
+      setProgress(true, 35, 'Generating modular humanoid in Blender + MPFB2...');
 
       try {
-        const response = await fetch(GENERATE_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
+        const response = await postHumanoid(payload);
         const rawBody = await response.text();
         if (!response.ok) {
           throw new Error(extractErrorMessage(response, rawBody));
@@ -324,7 +441,10 @@
         renderStats(data);
         if (assetMeta) {
           const filesText = Array.isArray(data.files) ? data.files.join(', ') : 'humanoid.glb';
-          assetMeta.textContent = 'Asset ID: ' + String(data.asset_id || '') + ' — Files: ' + filesText;
+          const pieces = Array.isArray(data.wardrobe_pieces) && data.wardrobe_pieces.length
+            ? ' — Pieces: ' + data.wardrobe_pieces.join(', ')
+            : '';
+          assetMeta.textContent = 'Asset ID: ' + String(data.asset_id || '') + ' — Files: ' + filesText + pieces;
         }
         if (warningsBox) {
           const list = Array.isArray(data.warnings) ? data.warnings.filter((w) => typeof w === 'string' && w.trim()) : [];
@@ -355,6 +475,13 @@
       if (input) {
         input.addEventListener('input', () => syncSliderOutput(key));
         syncSliderOutput(key);
+      }
+    });
+    COLOR_KEYS.forEach(([, inputId]) => {
+      const input = byId(inputId);
+      if (input) {
+        input.addEventListener('input', () => syncColorOutput(inputId));
+        syncColorOutput(inputId);
       }
     });
     if (engineSelect) {

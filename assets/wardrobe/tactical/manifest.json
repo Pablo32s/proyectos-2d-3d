@@ -1,0 +1,49 @@
+{
+  "id": "tactical",
+  "kind": "outfit",
+  "label": "Tactical Gear (with Cape)",
+  "description": "Long-sleeve tactical tunic, trousers, combat boots, and loose uniform-quad cape with cloth_pin.",
+  "pieces": [
+    {
+      "id": "tactical_top",
+      "slot": "top",
+      "label": "Tactical Tunic",
+      "mesh": "top.obj",
+      "albedo_neutral": "top_albedo_neutral.png",
+      "color_mask": "top_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.52
+    },
+    {
+      "id": "tactical_bottom",
+      "slot": "bottom",
+      "label": "Tactical Trousers",
+      "mesh": "bottom.obj",
+      "albedo_neutral": "bottom_albedo_neutral.png",
+      "color_mask": "bottom_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.58
+    },
+    {
+      "id": "tactical_footwear",
+      "slot": "footwear",
+      "label": "Combat Boots",
+      "mesh": "footwear.obj",
+      "albedo_neutral": "footwear_albedo_neutral.png",
+      "color_mask": "footwear_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.42
+    },
+    {
+      "id": "tactical_cape",
+      "slot": "cape",
+      "label": "Tactical Cape",
+      "mesh": "cape.obj",
+      "albedo_neutral": "cape_albedo_neutral.png",
+      "color_mask": "cape_color_mask.png",
+      "loose_cloth": true,
+      "roughness": 0.72,
+      "cloth_pin_top_ratio": 0.16
+    }
+  ]
+}

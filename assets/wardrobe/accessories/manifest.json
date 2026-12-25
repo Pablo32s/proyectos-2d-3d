@@ -1,0 +1,37 @@
+{
+  "accessories": [
+    {
+      "id": "visor_helmet",
+      "label": "Visor Helmet",
+      "default_socket": "head",
+      "mesh": "visor_helmet.obj",
+      "offset": [
+        0.0,
+        -0.01,
+        0.04
+      ]
+    },
+    {
+      "id": "tactical_pack",
+      "label": "Tactical Backpack",
+      "default_socket": "spine_03",
+      "mesh": "tactical_pack.obj",
+      "offset": [
+        0.0,
+        0.15,
+        0.04
+      ]
+    },
+    {
+      "id": "energy_baton",
+      "label": "Energy Baton",
+      "default_socket": "hand_r",
+      "mesh": "energy_baton.obj",
+      "offset": [
+        0.0,
+        -0.03,
+        0.0
+      ]
+    }
+  ]
+}

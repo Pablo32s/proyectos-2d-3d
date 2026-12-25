@@ -1,0 +1,38 @@
+{
+  "id": "casual",
+  "kind": "outfit",
+  "label": "Casual Streetwear",
+  "description": "Everyday short-sleeve tee, full trousers, and casual low-top shoes.",
+  "pieces": [
+    {
+      "id": "casual_top",
+      "slot": "top",
+      "label": "Casual Tee",
+      "mesh": "top.obj",
+      "albedo_neutral": "top_albedo_neutral.png",
+      "color_mask": "top_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.7
+    },
+    {
+      "id": "casual_bottom",
+      "slot": "bottom",
+      "label": "Casual Trousers",
+      "mesh": "bottom.obj",
+      "albedo_neutral": "bottom_albedo_neutral.png",
+      "color_mask": "bottom_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.68
+    },
+    {
+      "id": "casual_footwear",
+      "slot": "footwear",
+      "label": "Casual Shoes",
+      "mesh": "footwear.obj",
+      "albedo_neutral": "footwear_albedo_neutral.png",
+      "color_mask": "footwear_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.5
+    }
+  ]
+}

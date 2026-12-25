@@ -1,11 +1,12 @@
-"""Domain ports for the B2 Phase 1 modular humanoid pipeline."""
+"""Domain ports for the B2 modular humanoid pipeline (Phase 1 + Phase 2)."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Optional, Protocol
 
 from pro_studio.domain.humanoid import HumanoidMetrics, HumanoidSpec
+from pro_studio.domain.humanoid_vos import AccessoryPresetInfo, WardrobePresetInfo
 
 
 class HumanoidGeneratorPort(Protocol):
@@ -33,4 +34,33 @@ class HumanoidRepositoryPort(Protocol):
         ...
 
 
-__all__ = ["HumanoidGeneratorPort", "HumanoidRepositoryPort"]
+class HumanoidWardrobeCatalogPort(Protocol):
+    """Discovers and safely resolves modular wardrobe, hair, and socket accessory assets."""
+
+    def wardrobe_root(self) -> Path:
+        ...
+
+    def list_outfits(self) -> tuple[WardrobePresetInfo, ...]:
+        ...
+
+    def list_hairs(self) -> tuple[WardrobePresetInfo, ...]:
+        ...
+
+    def list_accessories(self) -> tuple[AccessoryPresetInfo, ...]:
+        ...
+
+    def resolve_outfit_dir(self, preset_id: str) -> Optional[Path]:
+        ...
+
+    def resolve_hair_dir(self, preset_id: str) -> Optional[Path]:
+        ...
+
+    def resolve_accessory_path(self, raw_ref: str) -> Path:
+        ...
+
+
+__all__ = [
+    "HumanoidGeneratorPort",
+    "HumanoidRepositoryPort",
+    "HumanoidWardrobeCatalogPort",
+]

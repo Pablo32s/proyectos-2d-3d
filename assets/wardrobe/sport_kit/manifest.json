@@ -1,0 +1,38 @@
+{
+  "id": "sport_kit",
+  "kind": "outfit",
+  "label": "Sport Kit",
+  "description": "Athletic short-sleeve jersey, shorts, and sport sneakers with team RGB Color ID masks.",
+  "pieces": [
+    {
+      "id": "sport_kit_top",
+      "slot": "top",
+      "label": "Sport Jersey",
+      "mesh": "top.obj",
+      "albedo_neutral": "top_albedo_neutral.png",
+      "color_mask": "top_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.62
+    },
+    {
+      "id": "sport_kit_bottom",
+      "slot": "bottom",
+      "label": "Sport Shorts",
+      "mesh": "bottom.obj",
+      "albedo_neutral": "bottom_albedo_neutral.png",
+      "color_mask": "bottom_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.65
+    },
+    {
+      "id": "sport_kit_footwear",
+      "slot": "footwear",
+      "label": "Sport Sneakers",
+      "mesh": "footwear.obj",
+      "albedo_neutral": "footwear_albedo_neutral.png",
+      "color_mask": "footwear_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.48
+    }
+  ]
+}

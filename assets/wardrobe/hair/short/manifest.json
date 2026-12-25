@@ -1,0 +1,18 @@
+{
+  "id": "short",
+  "kind": "hair",
+  "label": "Short Hair",
+  "description": "Sculpted low-poly quad hair cap fitted to the MPFB2 head.",
+  "pieces": [
+    {
+      "id": "hair_short",
+      "slot": "hair",
+      "label": "Short Hair",
+      "mesh": "hair.obj",
+      "albedo_neutral": "hair_albedo_neutral.png",
+      "color_mask": "hair_color_mask.png",
+      "loose_cloth": false,
+      "roughness": 0.6
+    }
+  ]
+}

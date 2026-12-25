@@ -1,4 +1,4 @@
-"""Isolated FastAPI router for B2 Phase 1 modular humanoids (/api/pro/humanoid/*)."""
+"""Isolated FastAPI router and shared handler for B2 modular humanoids."""
 
 from __future__ import annotations
 
@@ -27,6 +27,89 @@ from pro_studio.domain.humanoid import (
     HumanoidSpec,
     HumanoidTargetEngine,
 )
+from pro_studio.domain.humanoid_vos import TeamColorPalette
+
+
+async def execute_humanoid_request(
+    req: HumanoidGenerateRequest,
+    *,
+    humanoid_uc: GenerateHumanoidUseCase,
+    log: logging.Logger,
+) -> dict[str, object]:
+    """Validate an HTTP humanoid request, invoke the use case on a worker thread, and map errors."""
+    try:
+        raw_rig = req.rig_type if req.rig_type is not None else (req.rig_preset or "game_engine")
+        rig_type = (
+            HumanoidRigType.parse_with_aliases(raw_rig)
+            if req.rig_preset is not None and req.rig_type is None
+            else HumanoidRigType.parse(raw_rig)
+        )
+        socket_bindings = humanoid_uc.resolve_socket_accessories(req.socket_accessories)
+        spec = HumanoidSpec(
+            morphology=HumanoidMorphology(
+                gender=req.gender,
+                age=req.age,
+                muscle=req.muscle,
+                weight=req.weight,
+                proportions=req.proportions,
+                height_m=req.height_m,
+            ),
+            rig_type=rig_type,
+            target_engine=HumanoidTargetEngine.parse(req.target_engine),
+            export_fbx=bool(req.export_fbx),
+            outfit_preset=req.outfit_preset,
+            hair_preset=req.hair_preset,
+            team_colors=TeamColorPalette(
+                primary_hex=req.primary_hex,
+                secondary_hex=req.secondary_hex,
+                accent_hex=req.accent_hex,
+                bake_team_colors=bool(req.bake_team_colors),
+            ),
+            socket_accessories=socket_bindings,
+        )
+    except ProValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    cmd = GenerateHumanoidCommand(spec=spec)
+    log.info(
+        "humanoid generate request rig=%s engine=%s height_m=%s outfit=%s hair=%s bake=%s sockets=%s fbx=%s",
+        spec.rig_type.value,
+        spec.target_engine.value,
+        spec.morphology.height_m,
+        spec.outfit_preset,
+        spec.hair_preset,
+        spec.team_colors.bake_team_colors,
+        list(spec.socket_accessories_map.keys()),
+        spec.export_fbx,
+    )
+    try:
+        dto = await asyncio.to_thread(humanoid_uc.execute, cmd)
+    except ProValidationError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except ProEngineUnavailableError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except (ProBlenderError, ProDomainError) as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    except Exception:
+        log.exception("humanoid generation failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Humanoid generation failed. Check the Pro log for details.",
+        )
+
+    log.info(
+        "humanoid completed %s (rig=%s, outfit=%s, hair=%s, verts=%s, tris=%s, bones=%s, height_m=%s, %ss)",
+        dto.asset_id,
+        dto.rig_type,
+        dto.outfit_preset,
+        dto.hair_preset,
+        dto.verts,
+        dto.tris,
+        dto.bones,
+        dto.height_m,
+        dto.seconds,
+    )
+    return dto.to_dict()
 
 
 def create_humanoid_router(
@@ -44,59 +127,9 @@ def create_humanoid_router(
 
     @router.post("/generate", response_model=HumanoidGenerateResponse)
     async def generate_humanoid(req: HumanoidGenerateRequest):
-        try:
-            spec = HumanoidSpec(
-                morphology=HumanoidMorphology(
-                    gender=req.gender,
-                    age=req.age,
-                    muscle=req.muscle,
-                    weight=req.weight,
-                    proportions=req.proportions,
-                    height_m=req.height_m,
-                ),
-                rig_type=HumanoidRigType.parse(req.rig_type),
-                target_engine=HumanoidTargetEngine.parse(req.target_engine),
-                export_fbx=bool(req.export_fbx),
-            )
-        except ProValidationError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-
-        cmd = GenerateHumanoidCommand(spec=spec)
-        log.info(
-            "humanoid generate request rig=%s engine=%s height_m=%s fbx=%s",
-            spec.rig_type.value,
-            spec.target_engine.value,
-            spec.morphology.height_m,
-            spec.export_fbx,
-        )
-        try:
-            dto = await asyncio.to_thread(humanoid_uc.execute, cmd)
-        except ProValidationError as exc:
-            raise HTTPException(status_code=400, detail=str(exc)) from exc
-        except ProEngineUnavailableError as exc:
-            raise HTTPException(status_code=503, detail=str(exc)) from exc
-        except (ProBlenderError, ProDomainError) as exc:
-            raise HTTPException(status_code=500, detail=str(exc)) from exc
-        except Exception:
-            log.exception("humanoid generation failed")
-            raise HTTPException(
-                status_code=500,
-                detail="Humanoid generation failed. Check the Pro log for details.",
-            )
-
-        log.info(
-            "humanoid completed %s (rig=%s, verts=%s, tris=%s, bones=%s, height_m=%s, %ss)",
-            dto.asset_id,
-            dto.rig_type,
-            dto.verts,
-            dto.tris,
-            dto.bones,
-            dto.height_m,
-            dto.seconds,
-        )
-        return dto.to_dict()
+        return await execute_humanoid_request(req, humanoid_uc=humanoid_uc, log=log)
 
     return router
 
 
-__all__ = ["create_humanoid_router"]
+__all__ = ["create_humanoid_router", "execute_humanoid_request"]

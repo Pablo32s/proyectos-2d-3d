@@ -1,9 +1,10 @@
-"""Use case for B2 Phase 1 modular humanoid generation (MPFB2 via Blender subprocess)."""
+"""Use case for B2 modular humanoid generation (Phase 1 + Phase 2 MPFB2)."""
 
 from __future__ import annotations
 
 import shutil
 import time
+from typing import Mapping, Optional
 
 from pro_studio.application.humanoid_dtos import (
     GenerateHumanoidCommand,
@@ -21,20 +22,53 @@ from pro_studio.domain.humanoid import (
     HumanoidSpec,
     HumanoidTargetEngine,
 )
-from pro_studio.domain.humanoid_ports import HumanoidGeneratorPort, HumanoidRepositoryPort
+from pro_studio.domain.humanoid_ports import (
+    HumanoidGeneratorPort,
+    HumanoidRepositoryPort,
+    HumanoidWardrobeCatalogPort,
+)
+from pro_studio.domain.humanoid_vos import (
+    DEFAULT_ACCENT_HEX,
+    DEFAULT_HAIR_PRESET,
+    DEFAULT_OUTFIT_PRESET,
+    DEFAULT_PRIMARY_HEX,
+    DEFAULT_SECONDARY_HEX,
+    HumanoidSocket,
+    SocketAccessoryBinding,
+)
+from pro_studio.infrastructure.wardrobe_catalog import FilesystemWardrobeCatalog
 
 
 class GenerateHumanoidUseCase:
-    """Orchestrates humanoid generation via injected generator and repository ports."""
+    """Orchestrates humanoid generation via injected generator, repository, and wardrobe catalog ports."""
 
     def __init__(
         self,
         *,
         generator: HumanoidGeneratorPort,
         repository: HumanoidRepositoryPort,
+        wardrobe_catalog: Optional[HumanoidWardrobeCatalogPort] = None,
     ) -> None:
         self._generator = generator
         self._repository = repository
+        self._catalog: HumanoidWardrobeCatalogPort = (
+            wardrobe_catalog if wardrobe_catalog is not None else FilesystemWardrobeCatalog()
+        )
+
+    def resolve_socket_accessories(
+        self, raw_sockets: Mapping[str, str] | None
+    ) -> tuple[SocketAccessoryBinding, ...]:
+        """Resolve HTTP socket accessory IDs or paths against the catalog's safe asset roots."""
+        if not raw_sockets:
+            return ()
+        resolved: list[SocketAccessoryBinding] = []
+        for sock_key, raw_ref in raw_sockets.items():
+            if raw_ref is None or (isinstance(raw_ref, str) and not raw_ref.strip()):
+                continue
+            socket = HumanoidSocket.parse(sock_key)
+            path = self._catalog.resolve_accessory_path(raw_ref)
+            resolved.append(SocketAccessoryBinding(socket=socket, asset_path=path))
+        return tuple(resolved)
 
     def get_options(self) -> HumanoidOptionsDTO:
         status = self._generator.availability()
@@ -65,12 +99,31 @@ class GenerateHumanoidUseCase:
                 "rig_type": HumanoidRigType.GAME_ENGINE.value,
                 "target_engine": HumanoidTargetEngine.UNIVERSAL_GLB.value,
                 "export_fbx": False,
+                "outfit_preset": DEFAULT_OUTFIT_PRESET,
+                "hair_preset": DEFAULT_HAIR_PRESET,
+                "primary_hex": DEFAULT_PRIMARY_HEX,
+                "secondary_hex": DEFAULT_SECONDARY_HEX,
+                "accent_hex": DEFAULT_ACCENT_HEX,
+                "bake_team_colors": False,
             },
+            outfits=tuple(item.to_dict() for item in self._catalog.list_outfits()),
+            hairs=tuple(item.to_dict() for item in self._catalog.list_hairs()),
+            accessories=tuple(item.to_dict() for item in self._catalog.list_accessories()),
+            sockets=tuple(sock.value for sock in HumanoidSocket),
         )
 
     def execute(self, cmd: GenerateHumanoidCommand) -> HumanoidResponseDTO:
         if not isinstance(cmd, GenerateHumanoidCommand) or not isinstance(cmd.spec, HumanoidSpec):
             raise ProValidationError("GenerateHumanoidCommand with a valid HumanoidSpec is required.")
+
+        # Validate Phase 2 catalog presets and accessory paths before allocating output directories.
+        self._catalog.resolve_outfit_dir(cmd.spec.outfit_preset)
+        self._catalog.resolve_hair_dir(cmd.spec.hair_preset)
+        for binding in cmd.spec.socket_accessories:
+            if not binding.asset_path.is_file():
+                raise ProValidationError(
+                    f"Accessory file for socket '{binding.socket.value}' does not exist: {binding.asset_path.name}."
+                )
 
         started = time.perf_counter()
         asset_id = self._repository.allocate_asset_id()
@@ -101,6 +154,13 @@ class GenerateHumanoidUseCase:
             fbx_url=fbx_url,
             seconds=elapsed,
             warnings=metrics.warnings,
+            outfit_preset=metrics.outfit_preset,
+            hair_preset=metrics.hair_preset,
+            wardrobe_pieces=metrics.wardrobe_pieces,
+            cloth_pin_meshes=metrics.cloth_pin_meshes,
+            attached_sockets=metrics.attached_sockets,
+            bake_team_colors=metrics.bake_team_colors,
+            bone_names=metrics.bone_names,
         )
 
 

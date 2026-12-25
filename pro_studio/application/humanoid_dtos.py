@@ -1,4 +1,4 @@
-"""Application DTOs for the B2 Phase 1 modular humanoid pipeline."""
+"""Application DTOs for the B2 modular humanoid pipeline (Phase 1 + Phase 2)."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Any, Optional
 
 from pro_studio.domain.humanoid import HumanoidSpec
+from pro_studio.domain.humanoid_vos import DEFAULT_HAIR_PRESET, DEFAULT_OUTFIT_PRESET
 
 
 @dataclass(frozen=True)
@@ -17,7 +18,7 @@ class GenerateHumanoidCommand:
 
 @dataclass(frozen=True)
 class HumanoidOptionsDTO:
-    """Available MPFB2 rigs, engines, morphology bounds, defaults, and runtime availability."""
+    """Available MPFB2 rigs, engines, morphology bounds, wardrobe/hair/accessories, and defaults."""
 
     blender_available: bool
     mpfb2_available: bool
@@ -26,6 +27,10 @@ class HumanoidOptionsDTO:
     engines: tuple[str, ...]
     morphology: dict[str, dict[str, float]]
     defaults: dict[str, Any]
+    outfits: tuple[dict[str, Any], ...] = ()
+    hairs: tuple[dict[str, Any], ...] = ()
+    accessories: tuple[dict[str, Any], ...] = ()
+    sockets: tuple[str, ...] = ("head", "spine_03", "hand_r")
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -36,6 +41,10 @@ class HumanoidOptionsDTO:
             "engines": list(self.engines),
             "morphology": {k: dict(v) for k, v in self.morphology.items()},
             "defaults": dict(self.defaults),
+            "outfits": [dict(item) for item in self.outfits],
+            "hairs": [dict(item) for item in self.hairs],
+            "accessories": [dict(item) for item in self.accessories],
+            "sockets": list(self.sockets),
         }
 
 
@@ -55,6 +64,13 @@ class HumanoidResponseDTO:
     fbx_url: Optional[str]
     seconds: float
     warnings: tuple[str, ...] = ()
+    outfit_preset: str = DEFAULT_OUTFIT_PRESET
+    hair_preset: str = DEFAULT_HAIR_PRESET
+    wardrobe_pieces: tuple[str, ...] = ()
+    cloth_pin_meshes: tuple[str, ...] = ()
+    attached_sockets: tuple[str, ...] = ()
+    bake_team_colors: bool = False
+    bone_names: tuple[str, ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -70,6 +86,13 @@ class HumanoidResponseDTO:
             "fbx_url": self.fbx_url,
             "seconds": self.seconds,
             "warnings": list(self.warnings),
+            "outfit_preset": self.outfit_preset,
+            "hair_preset": self.hair_preset,
+            "wardrobe_pieces": list(self.wardrobe_pieces),
+            "cloth_pin_meshes": list(self.cloth_pin_meshes),
+            "attached_sockets": list(self.attached_sockets),
+            "bake_team_colors": self.bake_team_colors,
+            "bone_names": list(self.bone_names),
         }
 
 
