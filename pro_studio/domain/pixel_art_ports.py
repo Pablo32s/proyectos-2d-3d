@@ -7,6 +7,7 @@ from typing import Any, Optional, Protocol, runtime_checkable
 
 from pro_studio.domain.errors import ProValidationError
 from pro_studio.domain.pixel_art import PixelArtConfig
+from pro_studio.domain.pixel_art_fx import NormalMapConfig, PaletteRecolorSpec
 
 DEFAULT_REMBG_MODEL: str = "birefnet-general"
 PIXEL_ART_REMBG_MODEL: str = "isnet-general-use"
@@ -90,6 +91,38 @@ class SpriteSheetPackerPort(Protocol):
 
 
 @runtime_checkable
+class NormalMapGeneratorPort(Protocol):
+    """Generates tangent-space 2D normal maps preserving binary alpha and frame boundaries."""
+
+    def generate(
+        self,
+        image: Any,
+        config: NormalMapConfig,
+        *,
+        frame_width: Optional[int] = None,
+        frame_height: Optional[int] = None,
+    ) -> Any:
+        ...
+
+
+@runtime_checkable
+class PaletteRecolorerPort(Protocol):
+    """Extracts indexed palettes and applies exact color swaps (Skins 2D)."""
+
+    def extract_palette(self, image: Any) -> tuple[tuple[int, int, int], ...]:
+        ...
+
+    def recolor(
+        self,
+        *,
+        base_image: Any,
+        spritesheet_image: Any,
+        spec: PaletteRecolorSpec,
+    ) -> Any:
+        ...
+
+
+@runtime_checkable
 class PixelArtRepositoryPort(Protocol):
     """UUID-safe persistence of pixel-art PNG/JSON artifacts."""
 
@@ -99,6 +132,30 @@ class PixelArtRepositoryPort(Protocol):
     def save_artifacts(
         self,
         asset_id: str,
+        *,
+        base_image: Any,
+        spritesheet_image: Any,
+        manifest: dict[str, Any],
+        base_normal_image: Any = None,
+        spritesheet_normal_image: Any = None,
+    ) -> dict[str, Path]:
+        ...
+
+    def public_url(self, asset_id: str, filename: str) -> str:
+        ...
+
+
+@runtime_checkable
+class PixelArtSkinRepositoryPort(Protocol):
+    """UUID-safe loading of base artifacts and persistence of recolored 2D skins."""
+
+    def load_artifacts(self, asset_id: str) -> dict[str, Any]:
+        ...
+
+    def save_skin_artifacts(
+        self,
+        asset_id: str,
+        skin_slug: str,
         *,
         base_image: Any,
         spritesheet_image: Any,

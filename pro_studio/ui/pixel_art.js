@@ -1,9 +1,10 @@
-/* Isolated vanilla JS controller for the Pro 2D Pixel Art tab (Fase 1: Bloques A + C). */
+/* Isolated vanilla JS controller for the Pro 2D Pixel Art tab (Fase 1 + Normal Maps + Skins 2D). */
 (() => {
   'use strict';
 
   const OPTIONS_URL = '/api/pro/pixel-art/options';
   const PROCESS_URL = '/api/pro/pixel-art/process';
+  const RECOLOR_URL = '/api/pro/pixel-art/recolor';
 
   const CATEGORY_LABELS = {
     character_side: 'Character side (bottom-center)',
@@ -19,6 +20,15 @@
     snes: 'SNES (32)',
   };
 
+  const FALLBACK_SKIN_PRESETS = [
+    { id: 'fire', label: 'Fire / Ember', colors: ['#5c1313', '#d94814', '#facc15'] },
+    { id: 'ice', label: 'Ice / Frost', colors: ['#163554', '#2e8bc0', '#9be7ff'] },
+    { id: 'poison', label: 'Poison / Venom', colors: ['#1e3f20', '#4ea832', '#bef264'] },
+    { id: 'shadow', label: 'Shadow / Void', colors: ['#22163b', '#5b3299', '#d2b8ff'] },
+    { id: 'gold', label: 'Gold / Royal', colors: ['#52370b', '#b8861e', '#fde68a'] },
+    { id: 'crimson', label: 'Crimson / Blood', colors: ['#4a0e22', '#b91c48', '#fb7185'] },
+  ];
+
   function byId(id) {
     return document.getElementById(id);
   }
@@ -26,6 +36,10 @@
   function isSafeArtifactUrl(url) {
     if (typeof url !== 'string' || !url.length) return false;
     return url.startsWith('/') && !url.startsWith('//');
+  }
+
+  function isHexColor(value) {
+    return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value.trim());
   }
 
   function populateSelect(select, values, labelFn, selectedValue) {
@@ -69,6 +83,17 @@
     });
   }
 
+  function pickPreviewDots(colors) {
+    if (!Array.isArray(colors) || !colors.length) return [];
+    if (colors.length <= 3) return colors.filter(isHexColor);
+    const idxs = [
+      Math.floor(colors.length * 0.2),
+      Math.floor(colors.length * 0.55),
+      Math.min(colors.length - 1, Math.floor(colors.length * 0.85)),
+    ];
+    return idxs.map((i) => colors[i]).filter(isHexColor);
+  }
+
   function init() {
     const form = byId('pa-form');
     if (!form) return;
@@ -84,6 +109,9 @@
     const outlineDarkestCheck = byId('pa-outline-darkest');
     const removeBgCheck = byId('pa-remove-bg');
     const staticOnlyCheck = byId('pa-static-only');
+    const normalMapCheck = byId('pa-normal-map');
+    const normalStrengthInput = byId('pa-normal-strength');
+    const normalInvertYCheck = byId('pa-normal-invert-y');
     const animChecks = {
       idle: byId('pa-anim-idle'),
       walk: byId('pa-anim-walk'),
@@ -100,20 +128,45 @@
     const previewCanvas = byId('pa-preview');
     const animMeta = byId('pa-animation-meta');
     const baseImg = byId('pa-base');
+    const baseCaption = byId('pa-base-caption');
+    const normalFigure = byId('pa-normal-figure');
+    const normalBaseImg = byId('pa-normal-base');
     const animSelect = byId('pa-animation');
+    const previewLayerSelect = byId('pa-preview-layer');
     const statsBox = byId('pa-stats');
     const dlBase = byId('pa-download-base');
+    const dlBaseLabel = byId('pa-download-base-label');
     const dlSheet = byId('pa-download-sheet');
+    const dlSheetLabel = byId('pa-download-sheet-label');
     const dlJson = byId('pa-download-json');
+    const dlJsonLabel = byId('pa-download-json-label');
+    const dlBaseNormal = byId('pa-download-base-normal');
+    const dlSheetNormal = byId('pa-download-sheet-normal');
+
+    const skinPresetsBox = byId('pa-skin-presets');
+    const skinActiveBadge = byId('pa-skin-active-badge');
+    const skinPreserveOutlineCheck = byId('pa-skin-preserve-outline');
+    const paletteSwatchesBox = byId('pa-palette-swatches');
+    const applyCustomSkinBtn = byId('pa-apply-custom-skin');
+    const resetSwatchesBtn = byId('pa-reset-swatches');
+    const skinAlertBox = byId('pa-skin-alert');
 
     const ctx = previewCanvas ? previewCanvas.getContext('2d') : null;
     if (previewCanvas) previewCanvas.style.imageRendering = 'pixelated';
     if (baseImg) baseImg.style.imageRendering = 'pixelated';
+    if (normalBaseImg) normalBaseImg.style.imageRendering = 'pixelated';
 
     let rafId = null;
+    let currentAssetId = null;
     let currentSheet = null;
     let currentManifest = null;
+    let baseArtifacts = null;
+    let normalSheet = null;
+    let activeSkinKey = 'base';
+    let skinPresets = FALLBACK_SKIN_PRESETS.slice();
+    let swatchInputs = [];
     let requestToken = 0;
+    let recolorToken = 0;
 
     function showAlert(message) {
       if (!alertBox) return;
@@ -125,6 +178,18 @@
       if (!alertBox) return;
       alertBox.textContent = '';
       alertBox.hidden = true;
+    }
+
+    function showSkinAlert(message) {
+      if (!skinAlertBox) return;
+      skinAlertBox.textContent = message;
+      skinAlertBox.hidden = false;
+    }
+
+    function clearSkinAlert() {
+      if (!skinAlertBox) return;
+      skinAlertBox.textContent = '';
+      skinAlertBox.hidden = true;
     }
 
     function setProgress(active, percent, stageText) {
@@ -151,6 +216,9 @@
           animChecks[name].disabled = isStatic;
         }
       });
+      const normalOn = Boolean(normalMapCheck && normalMapCheck.checked);
+      if (normalStrengthInput) normalStrengthInput.disabled = !normalOn;
+      if (normalInvertYCheck) normalInvertYCheck.disabled = !normalOn;
     }
 
     function stopAnimation() {
@@ -158,6 +226,13 @@
         window.cancelAnimationFrame(rafId);
         rafId = null;
       }
+    }
+
+    function activePreviewSheet() {
+      if (previewLayerSelect && previewLayerSelect.value === 'normal' && normalSheet) {
+        return normalSheet;
+      }
+      return currentSheet;
     }
 
     function drawFrame(sheet, frameWidth, frameHeight, row, frameIndex) {
@@ -181,9 +256,31 @@
       );
     }
 
+    function renderCurrentPreview() {
+      const sheet = activePreviewSheet();
+      if (!sheet || !currentManifest) return;
+      const animNames = currentManifest.animations ? Object.keys(currentManifest.animations) : [];
+      if (animNames.length > 0) {
+        const chosen = (animSelect && animSelect.value && currentManifest.animations[animSelect.value])
+          ? animSelect.value
+          : animNames[0];
+        startAnimation(chosen);
+      } else {
+        stopAnimation();
+        const frameWidth = Number((currentManifest.meta && currentManifest.meta.frame_width) || 64) || 64;
+        const frameHeight = Number((currentManifest.meta && currentManifest.meta.frame_height) || frameWidth) || frameWidth;
+        drawFrame(sheet, frameWidth, frameHeight, 0, 0);
+        if (animMeta) {
+          const suffix = previewLayerSelect && previewLayerSelect.value === 'normal' ? ' · normal' : '';
+          animMeta.textContent = 'static · 1 frame' + suffix;
+        }
+      }
+    }
+
     function startAnimation(animName) {
       stopAnimation();
-      if (!currentSheet || !currentManifest || !currentManifest.animations || !currentManifest.meta) {
+      const sheet = activePreviewSheet();
+      if (!sheet || !currentManifest || !currentManifest.animations || !currentManifest.meta) {
         return;
       }
       const spec = currentManifest.animations[animName];
@@ -196,6 +293,7 @@
       const fps = Math.max(1, Number(spec.fps) || 4);
       const loop = spec.loop !== false;
       const frameDurationMs = 1000 / fps;
+      const layerTag = previewLayerSelect && previewLayerSelect.value === 'normal' ? ' · normal' : '';
 
       let frameIndex = 0;
       let lastTick = performance.now();
@@ -203,28 +301,33 @@
       function renderMeta() {
         if (!animMeta) return;
         const loopText = loop ? 'loop' : 'once';
-        animMeta.textContent = animName + ' · frame ' + (frameIndex + 1) + '/' + totalFrames + ' · ' + fps + ' fps (' + loopText + ')';
+        animMeta.textContent = animName + ' · frame ' + (frameIndex + 1) + '/' + totalFrames + ' · ' + fps + ' fps (' + loopText + ')' + layerTag;
       }
 
-      drawFrame(currentSheet, frameWidth, frameHeight, row, frameIndex);
+      drawFrame(sheet, frameWidth, frameHeight, row, frameIndex);
       renderMeta();
 
       if (totalFrames <= 1) return;
 
       function tick(now) {
+        const current = activePreviewSheet();
+        if (!current) {
+          rafId = null;
+          return;
+        }
         if (now - lastTick >= frameDurationMs) {
           const steps = Math.max(1, Math.floor((now - lastTick) / frameDurationMs));
           lastTick += steps * frameDurationMs;
           const nextIndex = frameIndex + steps;
           if (!loop && nextIndex >= totalFrames) {
             frameIndex = totalFrames - 1;
-            drawFrame(currentSheet, frameWidth, frameHeight, row, frameIndex);
+            drawFrame(current, frameWidth, frameHeight, row, frameIndex);
             renderMeta();
             rafId = null;
             return;
           }
           frameIndex = nextIndex % totalFrames;
-          drawFrame(currentSheet, frameWidth, frameHeight, row, frameIndex);
+          drawFrame(current, frameWidth, frameHeight, row, frameIndex);
           renderMeta();
         }
         rafId = window.requestAnimationFrame(tick);
@@ -244,6 +347,7 @@
         ['Palette', data.palette + ' (' + (meta.palette_colors || data.palette_colors) + ')'],
         ['Dithering', String(data.dithering)],
         ['Outline', data.outline_enabled ? '1 px' : 'off'],
+        ['Normal Map', data.normal_map_enabled ? '2D ON' : 'off'],
         ['Pivot', pivotLabel],
         ['Time', data.seconds + ' s'],
       ];
@@ -266,6 +370,215 @@
         if (animChecks[name] && animChecks[name].checked) names.push(name);
       });
       return names;
+    }
+
+    function updateDownloadLink(anchor, url, filename, labelEl) {
+      if (!anchor) return;
+      if (isSafeArtifactUrl(url)) {
+        anchor.setAttribute('href', url);
+        anchor.setAttribute('download', filename);
+        if (labelEl) labelEl.textContent = filename;
+        anchor.hidden = false;
+      } else {
+        anchor.setAttribute('href', '#');
+        anchor.hidden = true;
+      }
+    }
+
+    function setSkinButtonsDisabled(disabled) {
+      if (skinPresetsBox) {
+        skinPresetsBox.querySelectorAll('button').forEach((btn) => {
+          btn.disabled = disabled;
+        });
+      }
+      if (applyCustomSkinBtn) applyCustomSkinBtn.disabled = disabled;
+      if (resetSwatchesBtn) resetSwatchesBtn.disabled = disabled;
+    }
+
+    function updateActiveSkinUi(skinKey, badgeLabel) {
+      activeSkinKey = skinKey;
+      if (skinActiveBadge) {
+        skinActiveBadge.textContent = badgeLabel;
+      }
+      if (skinPresetsBox) {
+        skinPresetsBox.querySelectorAll('button').forEach((btn) => {
+          btn.setAttribute('aria-pressed', btn.dataset.skinKey === skinKey ? 'true' : 'false');
+        });
+      }
+    }
+
+    function renderPaletteSwatches(paletteHex, appliedMap) {
+      swatchInputs = [];
+      if (!paletteSwatchesBox) return;
+      paletteSwatchesBox.innerHTML = '';
+      if (!Array.isArray(paletteHex) || !paletteHex.length) {
+        const emptyNote = document.createElement('span');
+        emptyNote.className = 'hint';
+        emptyNote.textContent = 'No indexed colors detected.';
+        paletteSwatchesBox.appendChild(emptyNote);
+        return;
+      }
+      paletteHex.forEach((srcHex) => {
+        if (!isHexColor(srcHex)) return;
+        const normalized = srcHex.toLowerCase();
+        const mapped = appliedMap && isHexColor(appliedMap[normalized])
+          ? appliedMap[normalized].toLowerCase()
+          : normalized;
+        const row = document.createElement('label');
+        row.className = 'pa-swatch-item';
+        const code = document.createElement('span');
+        code.textContent = normalized;
+        const picker = document.createElement('input');
+        picker.type = 'color';
+        picker.className = 'pa-swatch-input';
+        picker.value = mapped;
+        picker.dataset.sourceHex = normalized;
+        picker.setAttribute('aria-label', 'Swap color ' + normalized);
+        row.appendChild(code);
+        row.appendChild(picker);
+        paletteSwatchesBox.appendChild(row);
+        swatchInputs.push(picker);
+      });
+    }
+
+    function renderSkinPresetButtons() {
+      if (!skinPresetsBox) return;
+      skinPresetsBox.innerHTML = '';
+
+      const baseBtn = document.createElement('button');
+      baseBtn.type = 'button';
+      baseBtn.className = 'pa-skin-btn';
+      baseBtn.dataset.skinKey = 'base';
+      baseBtn.setAttribute('aria-pressed', activeSkinKey === 'base' ? 'true' : 'false');
+      baseBtn.textContent = 'Base (Original)';
+      baseBtn.addEventListener('click', restoreBaseSkin);
+      skinPresetsBox.appendChild(baseBtn);
+
+      skinPresets.forEach((preset) => {
+        if (!preset || typeof preset.id !== 'string') return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'pa-skin-btn';
+        btn.dataset.skinKey = preset.id;
+        btn.setAttribute('aria-pressed', activeSkinKey === preset.id ? 'true' : 'false');
+
+        const dots = document.createElement('span');
+        dots.className = 'pa-skin-dots';
+        pickPreviewDots(preset.colors).forEach((hex) => {
+          const dot = document.createElement('span');
+          dot.className = 'pa-skin-dot';
+          dot.style.backgroundColor = hex;
+          dots.appendChild(dot);
+        });
+        const label = document.createElement('span');
+        label.textContent = preset.label || preset.id;
+        btn.appendChild(dots);
+        btn.appendChild(label);
+        btn.addEventListener('click', () => {
+          applySkinVariant({ preset: preset.id }, preset.id, 'Skin: ' + (preset.label || preset.id));
+        });
+        skinPresetsBox.appendChild(btn);
+      });
+    }
+
+    function restoreBaseSkin() {
+      clearSkinAlert();
+      if (!baseArtifacts) return;
+      currentSheet = baseArtifacts.sheet;
+      currentManifest = baseArtifacts.manifest;
+      if (baseImg) baseImg.src = baseArtifacts.sprite_base_url;
+      if (baseCaption) baseCaption.textContent = 'sprite_base.png';
+      updateDownloadLink(dlBase, baseArtifacts.sprite_base_url, 'sprite_base.png', dlBaseLabel);
+      updateDownloadLink(dlSheet, baseArtifacts.spritesheet_url, 'spritesheet.png', dlSheetLabel);
+      updateDownloadLink(dlJson, baseArtifacts.manifest_url, 'spritesheet.json', dlJsonLabel);
+      renderPaletteSwatches(baseArtifacts.extracted_palette, null);
+      updateActiveSkinUi('base', 'Base');
+      renderCurrentPreview();
+    }
+
+    async function applySkinVariant(payloadSpec, skinKey, badgeLabel) {
+      clearSkinAlert();
+      if (!currentAssetId || !baseArtifacts) {
+        showSkinAlert('Process a sprite first before generating skins.');
+        return;
+      }
+
+      const thisRecolor = ++recolorToken;
+      setSkinButtonsDisabled(true);
+      const body = {
+        asset_id: currentAssetId,
+        preserve_outline: Boolean(skinPreserveOutlineCheck && skinPreserveOutlineCheck.checked),
+      };
+      if (payloadSpec.preset) body.preset = payloadSpec.preset;
+      if (payloadSpec.color_map) body.color_map = payloadSpec.color_map;
+
+      try {
+        const response = await fetch(RECOLOR_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        const rawBody = await response.text();
+        if (!response.ok) {
+          throw new Error(extractErrorMessage(response, rawBody));
+        }
+        const data = JSON.parse(rawBody);
+        if (thisRecolor !== recolorToken) return;
+
+        if (!isSafeArtifactUrl(data.sprite_base_url) || !isSafeArtifactUrl(data.spritesheet_url)) {
+          throw new Error('Server returned invalid skin artifact URLs.');
+        }
+
+        const cacheBust = '?t=' + Date.now();
+        const sheet = await loadImage(data.spritesheet_url + cacheBust);
+        if (thisRecolor !== recolorToken) return;
+
+        currentSheet = sheet;
+        if (baseImg) baseImg.src = data.sprite_base_url + cacheBust;
+        const baseName = 'sprite_base_skin_' + data.skin_id + '.png';
+        const sheetName = 'spritesheet_skin_' + data.skin_id + '.png';
+        const manifestName = 'spritesheet_skin_' + data.skin_id + '.json';
+        if (baseCaption) baseCaption.textContent = baseName;
+
+        updateDownloadLink(dlBase, data.sprite_base_url, baseName, dlBaseLabel);
+        updateDownloadLink(dlSheet, data.spritesheet_url, sheetName, dlSheetLabel);
+        updateDownloadLink(dlJson, data.manifest_url, manifestName, dlJsonLabel);
+
+        renderPaletteSwatches(data.source_palette || baseArtifacts.extracted_palette, data.applied_map);
+        updateActiveSkinUi(skinKey, badgeLabel || ('Skin: ' + data.skin_id));
+        if (previewLayerSelect && previewLayerSelect.value === 'normal') {
+          previewLayerSelect.value = 'albedo';
+        }
+        renderCurrentPreview();
+      } catch (err) {
+        if (thisRecolor !== recolorToken) return;
+        showSkinAlert(err && err.message ? err.message : 'Palette recolor failed.');
+      } finally {
+        if (thisRecolor === recolorToken) {
+          setSkinButtonsDisabled(false);
+        }
+      }
+    }
+
+    function handleApplyCustomSwap() {
+      clearSkinAlert();
+      if (!swatchInputs.length) {
+        showSkinAlert('No palette colors available to swap.');
+        return;
+      }
+      const colorMap = {};
+      swatchInputs.forEach((input) => {
+        const src = (input.dataset.sourceHex || '').toLowerCase();
+        const dst = (input.value || '').toLowerCase();
+        if (isHexColor(src) && isHexColor(dst) && src !== dst) {
+          colorMap[src] = dst;
+        }
+      });
+      if (!Object.keys(colorMap).length) {
+        showSkinAlert('Change at least one color swatch before applying a custom swap.');
+        return;
+      }
+      applySkinVariant({ color_map: colorMap }, 'custom', 'Skin: custom');
     }
 
     async function loadOptions() {
@@ -311,27 +624,28 @@
             }
           });
         }
+        if (options.normal_map_defaults && typeof options.normal_map_defaults === 'object') {
+          if (normalStrengthInput && typeof options.normal_map_defaults.strength === 'number') {
+            normalStrengthInput.value = String(options.normal_map_defaults.strength);
+          }
+          if (normalInvertYCheck && typeof options.normal_map_defaults.invert_y === 'boolean') {
+            normalInvertYCheck.checked = options.normal_map_defaults.invert_y;
+          }
+        }
+        if (Array.isArray(options.skin_presets) && options.skin_presets.length > 0) {
+          skinPresets = options.skin_presets;
+          renderSkinPresetButtons();
+        }
         syncControlStates();
       } catch (_err) {
         // Keep static HTML defaults if options endpoint is temporarily unreachable.
       }
     }
 
-    function updateDownloadLink(anchor, url, filename) {
-      if (!anchor) return;
-      if (isSafeArtifactUrl(url)) {
-        anchor.setAttribute('href', url);
-        anchor.setAttribute('download', filename);
-        anchor.hidden = false;
-      } else {
-        anchor.setAttribute('href', '#');
-        anchor.hidden = true;
-      }
-    }
-
     async function handleSubmit(event) {
       event.preventDefault();
       clearAlert();
+      clearSkinAlert();
 
       const file = fileInput && fileInput.files ? fileInput.files[0] : null;
       if (!file) {
@@ -352,6 +666,13 @@
         return;
       }
 
+      const generateNormal = Boolean(normalMapCheck && normalMapCheck.checked);
+      const normalStrength = Number(normalStrengthInput ? normalStrengthInput.value : 2.0);
+      if (generateNormal && (!Number.isFinite(normalStrength) || normalStrength < 0.2 || normalStrength > 8.0)) {
+        showAlert('Normal map strength must be between 0.2 and 8.0.');
+        return;
+      }
+
       const formData = new FormData();
       formData.append('file', file);
       formData.append('resolution', String(resolutionSelect ? resolutionSelect.value : 64));
@@ -367,8 +688,14 @@
         formData.append('animations', animations.join(','));
       }
       formData.append('remove_bg', removeBgCheck && removeBgCheck.checked ? 'true' : 'false');
+      formData.append('generate_normal_map', generateNormal ? 'true' : 'false');
+      if (generateNormal) {
+        formData.append('normal_strength', String(normalStrength));
+        formData.append('normal_invert_y', normalInvertYCheck && normalInvertYCheck.checked ? 'true' : 'false');
+      }
 
       const thisRequest = ++requestToken;
+      recolorToken++;
       stopAnimation();
       if (processBtn) processBtn.disabled = true;
       setProgress(true, 25, 'Uploading & cleaning sprite...');
@@ -404,17 +731,56 @@
         }
 
         const sheet = await loadImage(data.spritesheet_url);
+        let loadedNormalSheet = null;
+        if (data.normal_map_enabled && isSafeArtifactUrl(data.spritesheet_normal_url)) {
+          loadedNormalSheet = await loadImage(data.spritesheet_normal_url);
+        }
         if (thisRequest !== requestToken) return;
 
+        currentAssetId = data.id;
         currentSheet = sheet;
         currentManifest = manifest;
+        normalSheet = loadedNormalSheet;
+        baseArtifacts = {
+          sprite_base_url: data.sprite_base_url,
+          spritesheet_url: data.spritesheet_url,
+          manifest_url: data.manifest_url,
+          manifest: manifest,
+          sheet: sheet,
+          extracted_palette: Array.isArray(data.extracted_palette) ? data.extracted_palette : [],
+        };
 
-        if (baseImg) {
-          baseImg.src = data.sprite_base_url;
+        if (baseImg) baseImg.src = data.sprite_base_url;
+        if (baseCaption) baseCaption.textContent = 'sprite_base.png';
+        updateDownloadLink(dlBase, data.sprite_base_url, 'sprite_base.png', dlBaseLabel);
+        updateDownloadLink(dlSheet, data.spritesheet_url, 'spritesheet.png', dlSheetLabel);
+        updateDownloadLink(dlJson, data.manifest_url, 'spritesheet.json', dlJsonLabel);
+
+        const hasNormal = Boolean(
+          data.normal_map_enabled
+          && isSafeArtifactUrl(data.sprite_base_normal_url)
+          && isSafeArtifactUrl(data.spritesheet_normal_url)
+        );
+        if (normalFigure) normalFigure.hidden = !hasNormal;
+        if (normalBaseImg) {
+          normalBaseImg.src = hasNormal ? data.sprite_base_normal_url : '';
         }
-        updateDownloadLink(dlBase, data.sprite_base_url, 'sprite_base.png');
-        updateDownloadLink(dlSheet, data.spritesheet_url, 'spritesheet.png');
-        updateDownloadLink(dlJson, data.manifest_url, 'spritesheet.json');
+        updateDownloadLink(
+          dlBaseNormal,
+          hasNormal ? data.sprite_base_normal_url : '',
+          'sprite_base_normal.png',
+          null
+        );
+        updateDownloadLink(
+          dlSheetNormal,
+          hasNormal ? data.spritesheet_normal_url : '',
+          'spritesheet_normal.png',
+          null
+        );
+        if (previewLayerSelect) {
+          previewLayerSelect.value = 'albedo';
+          previewLayerSelect.disabled = !hasNormal;
+        }
 
         const animNames = manifest && manifest.animations ? Object.keys(manifest.animations) : [];
         if (animNames.length > 0) {
@@ -432,20 +798,18 @@
             animSelect.appendChild(option);
             animSelect.disabled = true;
           }
-          const frameWidth = Number((manifest && manifest.meta && manifest.meta.frame_width) || data.resolution) || 64;
-          const frameHeight = Number((manifest && manifest.meta && manifest.meta.frame_height) || frameWidth) || frameWidth;
-          drawFrame(currentSheet, frameWidth, frameHeight, 0, 0);
-          if (animMeta) animMeta.textContent = 'static · 1 frame';
         }
+
+        renderPaletteSwatches(baseArtifacts.extracted_palette, null);
+        updateActiveSkinUi('base', 'Base');
+        setSkinButtonsDisabled(false);
 
         renderStats(data, manifest);
         if (emptyBox) emptyBox.hidden = true;
         if (resultBox) resultBox.hidden = false;
 
         setProgress(true, 100, 'Completed');
-        if (animNames.length > 0) {
-          startAnimation(animSelect ? animSelect.value : animNames[0]);
-        }
+        renderCurrentPreview();
       } catch (err) {
         if (thisRequest !== requestToken) return;
         const message = err && err.message ? err.message : 'Pixel Art processing failed.';
@@ -464,13 +828,31 @@
     if (paletteSelect) paletteSelect.addEventListener('change', syncControlStates);
     if (outlineCheck) outlineCheck.addEventListener('change', syncControlStates);
     if (staticOnlyCheck) staticOnlyCheck.addEventListener('change', syncControlStates);
+    if (normalMapCheck) normalMapCheck.addEventListener('change', syncControlStates);
     if (animSelect) {
       animSelect.addEventListener('change', () => {
-        if (animSelect.value) startAnimation(animSelect.value);
+        renderCurrentPreview();
+      });
+    }
+    if (previewLayerSelect) {
+      previewLayerSelect.addEventListener('change', () => {
+        renderCurrentPreview();
+      });
+    }
+    if (applyCustomSkinBtn) {
+      applyCustomSkinBtn.addEventListener('click', handleApplyCustomSwap);
+    }
+    if (resetSwatchesBtn) {
+      resetSwatchesBtn.addEventListener('click', () => {
+        clearSkinAlert();
+        if (baseArtifacts) {
+          renderPaletteSwatches(baseArtifacts.extracted_palette, null);
+        }
       });
     }
     form.addEventListener('submit', handleSubmit);
 
+    renderSkinPresetButtons();
     syncControlStates();
     loadOptions();
   }

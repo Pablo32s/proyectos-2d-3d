@@ -14,10 +14,13 @@ from pro_studio.application.pixel_art_dtos import (
     PixelArtResponseDTO,
     ProcessPixelArtCommand,
 )
-from pro_studio.domain.errors import ProValidationError
+from pro_studio.domain.errors import ProDomainError, ProValidationError
 from pro_studio.domain.pixel_art import PixelArtConfig
+from pro_studio.domain.pixel_art_fx import rgb_to_hex
 from pro_studio.domain.pixel_art_ports import (
     BackgroundRemovalPort,
+    NormalMapGeneratorPort,
+    PaletteRecolorerPort,
     PixelArtCleanerPort,
     PixelArtRepositoryPort,
     ProceduralAnimatorPort,
@@ -36,6 +39,8 @@ class ProcessPixelArtUseCase:
         animator: ProceduralAnimatorPort,
         packer: SpriteSheetPackerPort,
         repository: PixelArtRepositoryPort,
+        normal_map_generator: Optional[NormalMapGeneratorPort] = None,
+        recolorer: Optional[PaletteRecolorerPort] = None,
         progress: Optional[Any] = None,
     ) -> None:
         self._background_remover = background_remover
@@ -43,6 +48,8 @@ class ProcessPixelArtUseCase:
         self._animator = animator
         self._packer = packer
         self._repository = repository
+        self._normal_map_generator = normal_map_generator
+        self._recolorer = recolorer
         self._progress = progress
 
     def _start(self, stage: str, detail: str) -> None:
@@ -119,17 +126,81 @@ class ProcessPixelArtUseCase:
             if not isinstance(packed.manifest, dict):
                 raise ProValidationError("SpriteSheet packer returned an invalid manifest.")
 
+            manifest: dict[str, Any] = packed.manifest
+            base_normal_image = None
+            spritesheet_normal_image = None
+            if cfg.normal_map.enabled:
+                if self._normal_map_generator is None:
+                    raise ProDomainError("Normal map generator is not configured.")
+                self._update(
+                    "Generating 2D normal maps",
+                    percent=92.0,
+                    detail=f"strength={cfg.normal_map.strength}, invert_y={cfg.normal_map.invert_y}",
+                )
+                base_normal_image = self._normal_map_generator.generate(
+                    packed.base_image,
+                    cfg.normal_map,
+                )
+                spritesheet_normal_image = self._normal_map_generator.generate(
+                    packed.spritesheet_image,
+                    cfg.normal_map,
+                    frame_width=cfg.size,
+                    frame_height=cfg.size,
+                )
+                manifest = {
+                    **packed.manifest,
+                    "meta": {
+                        **dict(packed.manifest.get("meta", {})),
+                        "normal_map": "spritesheet_normal.png",
+                    },
+                }
+
+            extracted_palette: tuple[str, ...] = ()
+            if self._recolorer is not None:
+                extracted_palette = tuple(
+                    rgb_to_hex(color)
+                    for color in self._recolorer.extract_palette(packed.base_image)
+                )
+
             asset_id = self._repository.allocate_asset_id()
-            paths = self._repository.save_artifacts(
-                asset_id,
-                base_image=packed.base_image,
-                spritesheet_image=packed.spritesheet_image,
-                manifest=packed.manifest,
-            )
+            if cfg.normal_map.enabled:
+                paths = self._repository.save_artifacts(
+                    asset_id,
+                    base_image=packed.base_image,
+                    spritesheet_image=packed.spritesheet_image,
+                    manifest=manifest,
+                    base_normal_image=base_normal_image,
+                    spritesheet_normal_image=spritesheet_normal_image,
+                )
+            else:
+                paths = self._repository.save_artifacts(
+                    asset_id,
+                    base_image=packed.base_image,
+                    spritesheet_image=packed.spritesheet_image,
+                    manifest=manifest,
+                )
             base_path = Path(paths["base"])
             sheet_path = Path(paths["spritesheet"])
             manifest_path = Path(paths["manifest"])
-            for label, path in (("sprite_base.png", base_path), ("spritesheet.png", sheet_path), ("spritesheet.json", manifest_path)):
+            expected_files = [
+                ("sprite_base.png", base_path),
+                ("spritesheet.png", sheet_path),
+                ("spritesheet.json", manifest_path),
+            ]
+            base_normal_url: Optional[str] = None
+            sheet_normal_url: Optional[str] = None
+            if cfg.normal_map.enabled:
+                base_normal_path = Path(paths["base_normal"])
+                sheet_normal_path = Path(paths["spritesheet_normal"])
+                expected_files.extend(
+                    [
+                        ("sprite_base_normal.png", base_normal_path),
+                        ("spritesheet_normal.png", sheet_normal_path),
+                    ]
+                )
+                base_normal_url = self._repository.public_url(asset_id, base_normal_path.name)
+                sheet_normal_url = self._repository.public_url(asset_id, sheet_normal_path.name)
+            for label, path in expected_files:
                 if not path.is_file():
                     raise ProValidationError(f"Pixel Art repository did not persist {label}.")
         except Exception:
@@ -138,7 +209,6 @@ class ProcessPixelArtUseCase:
 
         elapsed = round(time.perf_counter() - started, 2)
         self._finish("Completed", f"{asset_id}: {cfg.size}x{cfg.size} {cfg.category.value}")
-        manifest = packed.manifest
         meta = manifest.get("meta", {})
         return PixelArtResponseDTO(
             id=asset_id,
@@ -156,6 +226,10 @@ class ProcessPixelArtUseCase:
             animations=dict(manifest.get("animations", {})),
             pivot=dict(meta.get("pivot", cfg.pivot)),
             seconds=elapsed,
+            normal_map_enabled=bool(cfg.normal_map.enabled),
+            sprite_base_normal_url=base_normal_url,
+            spritesheet_normal_url=sheet_normal_url,
+            extracted_palette=extracted_palette,
         )
 
 

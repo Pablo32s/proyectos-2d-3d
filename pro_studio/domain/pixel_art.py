@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Any, Iterable, Optional
 
 from pro_studio.domain.errors import ProValidationError
+from pro_studio.domain.pixel_art_fx import NormalMapConfig
 from pro_studio.domain.pixel_art_palettes import PALETTES, Palette
 
 ALLOWED_PALETTE_COLORS: tuple[int, ...] = (8, 16, 32, 64)
@@ -215,6 +216,7 @@ class PixelArtConfig:
     alpha_threshold: int = 128
     generate_animations: tuple[AnimationName, ...] = CANONICAL_ANIMATION_ORDER
     static_only: bool = False
+    normal_map: NormalMapConfig = NormalMapConfig()
 
     def __post_init__(self) -> None:
         if not isinstance(self.resolution, SpriteResolution):
@@ -238,6 +240,8 @@ class PixelArtConfig:
             raise ProValidationError("outline_darkest must be a boolean.")
         if not isinstance(self.static_only, bool):
             raise ProValidationError("static_only must be a boolean.")
+        if not isinstance(self.normal_map, NormalMapConfig):
+            raise ProValidationError("normal_map must be a NormalMapConfig.")
         if (
             isinstance(self.alpha_threshold, bool)
             or not isinstance(self.alpha_threshold, int)

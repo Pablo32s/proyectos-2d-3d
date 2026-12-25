@@ -22,6 +22,7 @@ from PIL import Image
 from pro_studio.api.app_factory import create_pro_app
 from pro_studio.api.pixel_art_routes import create_pixel_art_router
 from pro_studio.application.use_cases.process_pixel_art import ProcessPixelArtUseCase
+from pro_studio.application.use_cases.recolor_pixel_art import RecolorPixelArtUseCase
 from pro_studio.domain.errors import ProDomainError, ProValidationError
 from pro_studio.domain.pixel_art import (
     AnimationName,
@@ -32,10 +33,21 @@ from pro_studio.domain.pixel_art import (
     PixelArtConfig,
     SpriteResolution,
 )
+from pro_studio.domain.pixel_art_fx import (
+    SKIN_PRESETS,
+    NormalMapConfig,
+    PaletteRecolorSpec,
+    rgb_to_hex,
+)
 from pro_studio.domain.pixel_art_palettes import GAMEBOY_PALETTE, PALETTES
 from pro_studio.infrastructure.pixel_art.bg_remover_adapter import (
     FreeForegroundRemoverAdapter,
     _fallback_remove_background,
+)
+from pro_studio.infrastructure.pixel_art.normal_map_generator import NormalMapGenerator
+from pro_studio.infrastructure.pixel_art.palette_recolorer import (
+    PaletteRecolorer,
+    extract_indexed_palette,
 )
 from pro_studio.infrastructure.pixel_art.pixel_art_repository import (
     FilesystemPixelArtRepository,
@@ -203,15 +215,23 @@ def _make_biped_sprite(size: int = 32, gap_width: int = 4) -> Image.Image:
 
 def _build_isolated_pixel_art_app(output_dir: Path) -> tuple[FastAPI, _FakeBackgroundRemover]:
     remover = _FakeBackgroundRemover()
+    repo = FilesystemPixelArtRepository(output_dir)
+    recolorer = PaletteRecolorer()
     use_case = ProcessPixelArtUseCase(
         background_remover=remover,
         cleaner=PixelCleaner(),
         animator=ProceduralAnimator(),
         packer=SpriteSheetPacker(),
-        repository=FilesystemPixelArtRepository(output_dir),
+        repository=repo,
+        normal_map_generator=NormalMapGenerator(),
+        recolorer=recolorer,
+    )
+    recolor_uc = RecolorPixelArtUseCase(
+        recolorer=recolorer,
+        repository=repo,
     )
     app = FastAPI()
-    app.include_router(create_pixel_art_router(pixel_art_uc=use_case))
+    app.include_router(create_pixel_art_router(pixel_art_uc=use_case, recolor_uc=recolor_uc))
     return app, remover
 
 
@@ -221,10 +241,12 @@ class TestPixelArtIsolation(unittest.TestCase):
     def test_no_3d_or_torch_imports_in_pixel_art_module(self) -> None:
         pixel_art_files = [
             _REPO_ROOT / "pro_studio" / "domain" / "pixel_art.py",
+            _REPO_ROOT / "pro_studio" / "domain" / "pixel_art_fx.py",
             _REPO_ROOT / "pro_studio" / "domain" / "pixel_art_palettes.py",
             _REPO_ROOT / "pro_studio" / "domain" / "pixel_art_ports.py",
             _REPO_ROOT / "pro_studio" / "application" / "pixel_art_dtos.py",
             _REPO_ROOT / "pro_studio" / "application" / "use_cases" / "process_pixel_art.py",
+            _REPO_ROOT / "pro_studio" / "application" / "use_cases" / "recolor_pixel_art.py",
             _REPO_ROOT / "pro_studio" / "api" / "pixel_art_routes.py",
             _REPO_ROOT / "pro_studio" / "api" / "pixel_art_schemas.py",
             *sorted((_REPO_ROOT / "pro_studio" / "infrastructure" / "pixel_art").glob("*.py")),
@@ -1003,6 +1025,7 @@ class TestPixelArtApiAndRepository(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn("javascript", response.headers.get("content-type", "").lower())
         self.assertIn("/api/pro/pixel-art/process", response.text)
+        self.assertIn("/api/pro/pixel-art/recolor", response.text)
 
     def test_process_endpoint_mounted_in_pro_app(self) -> None:
         app = create_pro_app(
@@ -1024,10 +1047,30 @@ class TestPixelArtApiAndRepository(unittest.TestCase):
             response = client.post(
                 "/api/pro/pixel-art/process",
                 files={"file": ("hero.png", _encode_png(_make_character_image(64)), "image/png")},
-                data={"resolution": "32", "palette": "pico8", "animations": "idle,walk", "remove_bg": "true"},
+                data={
+                    "resolution": "32",
+                    "palette": "pico8",
+                    "animations": "idle,walk",
+                    "remove_bg": "true",
+                    "generate_normal_map": "true",
+                },
             )
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(set(response.json()["animations"].keys()), {"idle", "walk"})
+        body = response.json()
+        self.assertEqual(set(body["animations"].keys()), {"idle", "walk"})
+        self.assertTrue(body["normal_map_enabled"])
+        self.assertEqual(client.get(body["sprite_base_normal_url"]).status_code, 200)
+        self.assertEqual(client.get(body["spritesheet_normal_url"]).status_code, 200)
+
+        skin_resp = client.post(
+            "/api/pro/pixel-art/recolor",
+            json={"asset_id": body["id"], "preset": "fire"},
+        )
+        self.assertEqual(skin_resp.status_code, 200)
+        skin_body = skin_resp.json()
+        self.assertEqual(client.get(skin_body["sprite_base_url"]).status_code, 200)
+        self.assertEqual(client.get(skin_body["spritesheet_url"]).status_code, 200)
+        self.assertEqual(client.get(skin_body["manifest_url"]).status_code, 200)
 
     def test_repository_rejects_traversal_and_invalid_inputs(self) -> None:
         repo = FilesystemPixelArtRepository(self.pro_output)
@@ -1035,10 +1078,355 @@ class TestPixelArtApiAndRepository(unittest.TestCase):
             with self.assertRaises(ProValidationError):
                 repo.prepare_asset_dir(bad_id)
         asset_id = repo.allocate_asset_id()
+        self.assertEqual(
+            repo.public_url(asset_id, "sprite_base_normal.png"),
+            f"/pro-outputs/pixel-art/{asset_id}/sprite_base_normal.png",
+        )
+        self.assertEqual(
+            repo.public_url(asset_id, "spritesheet_normal.png"),
+            f"/pro-outputs/pixel-art/{asset_id}/spritesheet_normal.png",
+        )
+        self.assertEqual(
+            repo.public_url(asset_id, "sprite_base_skin_fire.png"),
+            f"/pro-outputs/pixel-art/{asset_id}/sprite_base_skin_fire.png",
+        )
         with self.assertRaises(ProValidationError):
             repo.public_url(asset_id, "../secret.txt")
         with self.assertRaises(ProValidationError):
             repo.public_url(asset_id, "evil.png")
+        with self.assertRaises(ProValidationError):
+            repo.public_url(asset_id, "sprite_base_skin_../evil.png")
+
+
+class TestPixelArtNormalMapAndSkins(unittest.TestCase):
+    """Tests 2D Normal Map generation and Indexed Palette Skins (CPU-only)."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self._tmp.name)
+        self.pro_output = self.root / "pro"
+        self.isolated_app, _ = _build_isolated_pixel_art_app(self.pro_output)
+        self.client = TestClient(self.isolated_app)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_normal_map_and_recolor_domain_validation(self) -> None:
+        default_nm = NormalMapConfig()
+        self.assertFalse(default_nm.enabled)
+        self.assertEqual(default_nm.strength, 2.0)
+        self.assertFalse(default_nm.invert_y)
+
+        for bad_kwargs in (
+            {"enabled": "yes"},
+            {"invert_y": 1},
+            {"strength": 0.0},
+            {"strength": 10.0},
+            {"strength": True},
+            {"strength": float("nan")},
+            {"bevel_weight": -0.1},
+            {"bevel_weight": 1.5},
+        ):
+            with self.assertRaises(ProValidationError):
+                NormalMapConfig(**bad_kwargs)
+
+        spec_preset = PaletteRecolorSpec(preset="FIRE")
+        self.assertEqual(spec_preset.preset, "fire")
+        self.assertTrue(spec_preset.preserve_outline)
+
+        spec_map = PaletteRecolorSpec(color_map={"#0F380F": "FF00AA"}, skin_name="Boss_Red")
+        self.assertIsNone(spec_map.preset)
+        self.assertEqual(spec_map.skin_name, "boss_red")
+        self.assertEqual(spec_map.color_map_dict, {(15, 56, 15): (255, 0, 170)})
+
+        for bad_spec in (
+            {},
+            {"preset": "not_a_skin"},
+            {"color_map": {"#zzzzzz": "#ffffff"}},
+            {"color_map": {"#12345": "#ffffff"}},
+            {"preset": "fire", "skin_name": "../escape"},
+            {"preset": "fire", "preserve_outline": "yes"},
+        ):
+            with self.assertRaises(ProValidationError):
+                PaletteRecolorSpec(**bad_spec)
+
+    def test_normal_map_generator_geometry_conventions_and_frame_isolation(self) -> None:
+        circle = _make_compact_circle(32, radius=10)
+        gen = NormalMapGenerator()
+
+        gl_cfg = NormalMapConfig(enabled=True, strength=2.5, invert_y=False)
+        dx_cfg = NormalMapConfig(enabled=True, strength=2.5, invert_y=True)
+        gl_normal = gen.generate(circle, gl_cfg)
+        dx_normal = gen.generate(circle, dx_cfg)
+
+        src_arr = np.asarray(circle, dtype=np.uint8)
+        gl_arr = np.asarray(gl_normal, dtype=np.uint8)
+        dx_arr = np.asarray(dx_normal, dtype=np.uint8)
+
+        for img, arr in ((gl_normal, gl_arr), (dx_normal, dx_arr)):
+            self.assertEqual(img.size, (32, 32))
+            self.assertEqual(img.mode, "RGBA")
+            _assert_strict_binary_alpha(self, img)
+            self.assertTrue(np.array_equal(arr[..., 3], src_arr[..., 3]))
+            opaque = arr[..., 3] == 255
+            self.assertTrue(np.all(arr[opaque, 2] >= 128), "Tangent-space normal Z must point toward viewer (+Z).")
+            # Reconstructed normals must have ~unit length.
+            nx = (arr[opaque, 0].astype(np.float32) / 255.0) * 2.0 - 1.0
+            ny = (arr[opaque, 1].astype(np.float32) / 255.0) * 2.0 - 1.0
+            nz = (arr[opaque, 2].astype(np.float32) / 255.0) * 2.0 - 1.0
+            lengths = np.sqrt(nx * nx + ny * ny + nz * nz)
+            self.assertTrue(np.all((lengths >= 0.95) & (lengths <= 1.05)))
+
+        # Circle center is at (cx=16, cy=20), radius=10 -> edges at x=6, x=26, y=10, y=30.
+        self.assertLess(int(gl_arr[20, 6, 0]), 128)      # Left edge points -X
+        self.assertGreater(int(gl_arr[20, 26, 0]), 128)  # Right edge points +X
+        self.assertGreater(int(gl_arr[10, 16, 1]), 128)  # Top edge points +Y (OpenGL/Godot/Unity)
+        self.assertLess(int(gl_arr[30, 16, 1]), 128)     # Bottom edge points -Y (OpenGL)
+        self.assertLess(int(dx_arr[10, 16, 1]), 128)     # Top edge inverted for DirectX (-Y)
+        self.assertGreater(int(dx_arr[30, 16, 1]), 128)  # Bottom edge inverted for DirectX (+Y)
+        self.assertEqual(tuple(int(c) for c in gl_arr[20, 16]), (128, 128, 255, 255))
+
+        # Per-frame isolation: pixels touching frame boundary must not bleed into neighbor frame.
+        tile_a = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+        tile_b = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+        for y in range(2, 14):
+            for x in range(10, 16):
+                tile_a.putpixel((x, y), (200, 120, 60, 255))
+            for x in range(0, 6):
+                tile_b.putpixel((x, y), (40, 220, 200, 255))
+        sheet = Image.new("RGBA", (32, 16), (0, 0, 0, 0))
+        sheet.paste(tile_a, (0, 0))
+        sheet.paste(tile_b, (16, 0))
+
+        isolated_sheet_normal = gen.generate(sheet, gl_cfg, frame_width=16, frame_height=16)
+        single_a_normal = gen.generate(tile_a, gl_cfg)
+        self.assertEqual(
+            isolated_sheet_normal.crop((0, 0, 16, 16)).tobytes(),
+            single_a_normal.tobytes(),
+        )
+
+        # Fully transparent sprite produces all-zero RGBA cleanly.
+        empty_normal = gen.generate(Image.new("RGBA", (16, 16), (0, 0, 0, 0)), gl_cfg)
+        self.assertEqual(np.asarray(empty_normal).sum(), 0)
+
+        with self.assertRaises(ProValidationError):
+            gen.generate(sheet, gl_cfg, frame_width=12, frame_height=16)
+
+    def test_palette_recolorer_preserves_binary_alpha_dimensions_and_outline(self) -> None:
+        cleaner = PixelCleaner()
+        animator = ProceduralAnimator()
+        packer = SpriteSheetPacker()
+        cfg = PixelArtConfig(
+            resolution=SpriteResolution.R32,
+            category=AssetCategory.CHARACTER_SIDE,
+            palette=PalettePreset.GAMEBOY,
+            outline_enabled=True,
+            outline_darkest=False,
+            generate_animations=(AnimationName.IDLE, AnimationName.WALK),
+        )
+        base = cleaner.clean(_make_character_image(64), cfg)
+        frames = animator.generate(base, cfg)
+        packed = packer.pack(base_sprite=base, frames=frames, config=cfg)
+
+        recolorer = PaletteRecolorer()
+        base_palette = extract_indexed_palette(packed.base_image)
+        self.assertIn((0, 0, 0), base_palette)
+
+        # 1-click preset skin preserving pure black outline.
+        fire_result = recolorer.recolor(
+            base_image=packed.base_image,
+            spritesheet_image=packed.spritesheet_image,
+            spec=PaletteRecolorSpec(preset="fire", preserve_outline=True),
+        )
+        self.assertEqual(fire_result.base_image.size, packed.base_image.size)
+        self.assertEqual(fire_result.spritesheet_image.size, packed.spritesheet_image.size)
+        _assert_strict_binary_alpha(self, fire_result.base_image)
+        _assert_strict_binary_alpha(self, fire_result.spritesheet_image)
+        self.assertTrue(
+            np.array_equal(
+                np.asarray(fire_result.base_image)[..., 3],
+                np.asarray(packed.base_image)[..., 3],
+            )
+        )
+        self.assertTrue(
+            np.array_equal(
+                np.asarray(fire_result.spritesheet_image)[..., 3],
+                np.asarray(packed.spritesheet_image)[..., 3],
+            )
+        )
+        fire_allowed = set(SKIN_PRESETS["fire"].colors) | {(0, 0, 0)}
+        recolored_base_colors = _unique_opaque_colors(fire_result.base_image)
+        self.assertIn((0, 0, 0), recolored_base_colors)
+        self.assertTrue(recolored_base_colors.issubset(fire_allowed))
+        self.assertTrue(_unique_opaque_colors(fire_result.spritesheet_image).issubset(fire_allowed))
+        self.assertNotEqual(fire_result.base_image.tobytes(), packed.base_image.tobytes())
+
+        # Explicit indexed color swap modifies ONLY the targeted color.
+        target_src = next(c for c in base_palette if c != (0, 0, 0))
+        target_src_hex = rgb_to_hex(target_src)
+        custom_dst = (255, 0, 204)
+        custom_result = recolorer.recolor(
+            base_image=packed.base_image,
+            spritesheet_image=packed.spritesheet_image,
+            spec=PaletteRecolorSpec(color_map={target_src_hex: "#ff00cc"}),
+        )
+        custom_colors = _unique_opaque_colors(custom_result.base_image)
+        self.assertIn(custom_dst, custom_colors)
+        self.assertNotIn(target_src, custom_colors)
+        for untouched in base_palette:
+            if untouched != target_src:
+                self.assertIn(untouched, custom_colors)
+
+        with self.assertRaises(ProValidationError):
+            recolorer.recolor(
+                base_image=Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
+                spritesheet_image=Image.new("RGBA", (16, 16), (0, 0, 0, 0)),
+                spec=PaletteRecolorSpec(preset="ice"),
+            )
+
+    def test_api_process_with_optional_normal_map_and_recolor_endpoints(self) -> None:
+        # Options exposes new normal map defaults + skin presets without breaking old fields.
+        options = self.client.get("/api/pro/pixel-art/options").json()
+        self.assertIn("normal_map_defaults", options)
+        self.assertFalse(options["normal_map_defaults"]["enabled"])
+        self.assertIn("skin_presets", options)
+        preset_ids = {entry["id"] for entry in options["skin_presets"]}
+        self.assertTrue({"fire", "ice", "poison", "shadow", "gold", "pico8", "gameboy"}.issubset(preset_ids))
+
+        png_bytes = _encode_png(_make_character_image(64))
+
+        # 1) Default process (generate_normal_map omitted -> False) preserves exact base spritesheet.json schema.
+        resp_default = self.client.post(
+            "/api/pro/pixel-art/process",
+            files={"file": ("hero.png", png_bytes, "image/png")},
+            data={"resolution": "32", "palette": "gameboy", "animations": "idle", "remove_bg": "false"},
+        )
+        self.assertEqual(resp_default.status_code, 200)
+        body_default = resp_default.json()
+        self.assertFalse(body_default["normal_map_enabled"])
+        self.assertIsNone(body_default["sprite_base_normal_url"])
+        self.assertIsNone(body_default["spritesheet_normal_url"])
+        self.assertNotIn("normal_map", body_default["manifest"]["meta"])
+        self.assertGreater(len(body_default["extracted_palette"]), 0)
+        repo = FilesystemPixelArtRepository(self.pro_output)
+        default_dir = repo.prepare_asset_dir(body_default["id"])
+        self.assertFalse((default_dir / "sprite_base_normal.png").exists())
+        self.assertFalse((default_dir / "spritesheet_normal.png").exists())
+
+        # 2) Process with generate_normal_map=true generates *_normal.png matching exact dimensions and alpha.
+        resp_normal = self.client.post(
+            "/api/pro/pixel-art/process",
+            files={"file": ("hero.png", png_bytes, "image/png")},
+            data={
+                "resolution": "32",
+                "palette": "gameboy",
+                "outline": "true",
+                "animations": "idle,walk",
+                "remove_bg": "false",
+                "generate_normal_map": "true",
+                "normal_strength": "2.4",
+                "normal_invert_y": "false",
+            },
+        )
+        self.assertEqual(resp_normal.status_code, 200)
+        body_normal = resp_normal.json()
+        asset_id = body_normal["id"]
+        self.assertTrue(body_normal["normal_map_enabled"])
+        self.assertEqual(
+            body_normal["sprite_base_normal_url"],
+            f"/pro-outputs/pixel-art/{asset_id}/sprite_base_normal.png",
+        )
+        self.assertEqual(
+            body_normal["spritesheet_normal_url"],
+            f"/pro-outputs/pixel-art/{asset_id}/spritesheet_normal.png",
+        )
+        self.assertEqual(body_normal["manifest"]["meta"]["normal_map"], "spritesheet_normal.png")
+
+        asset_dir = repo.prepare_asset_dir(asset_id)
+        with (
+            Image.open(asset_dir / "sprite_base.png") as base_img,
+            Image.open(asset_dir / "sprite_base_normal.png") as base_norm,
+            Image.open(asset_dir / "spritesheet.png") as sheet_img,
+            Image.open(asset_dir / "spritesheet_normal.png") as sheet_norm,
+        ):
+            self.assertEqual(base_norm.size, base_img.size)
+            self.assertEqual(sheet_norm.size, sheet_img.size)
+            _assert_strict_binary_alpha(self, base_norm)
+            _assert_strict_binary_alpha(self, sheet_norm)
+            self.assertTrue(np.array_equal(np.asarray(base_norm)[..., 3], np.asarray(base_img)[..., 3]))
+            self.assertTrue(np.array_equal(np.asarray(sheet_norm)[..., 3], np.asarray(sheet_img)[..., 3]))
+
+        # 3) One-click preset skin recolor via POST /api/pro/pixel-art/recolor.
+        resp_skin = self.client.post(
+            "/api/pro/pixel-art/recolor",
+            json={"asset_id": asset_id, "preset": "ice", "preserve_outline": True},
+        )
+        self.assertEqual(resp_skin.status_code, 200)
+        skin_body = resp_skin.json()
+        self.assertEqual(skin_body["asset_id"], asset_id)
+        self.assertEqual(skin_body["skin_id"], "ice")
+        self.assertEqual(skin_body["preset"], "ice")
+        self.assertEqual(skin_body["width"], 32)
+        self.assertEqual(skin_body["height"], 32)
+        self.assertEqual(skin_body["spritesheet_width"], 128)
+        self.assertEqual(skin_body["spritesheet_height"], 64)
+        self.assertEqual(
+            skin_body["sprite_base_url"],
+            f"/pro-outputs/pixel-art/{asset_id}/sprite_base_skin_ice.png",
+        )
+        self.assertEqual(
+            skin_body["spritesheet_url"],
+            f"/pro-outputs/pixel-art/{asset_id}/spritesheet_skin_ice.png",
+        )
+        self.assertEqual(
+            skin_body["manifest_url"],
+            f"/pro-outputs/pixel-art/{asset_id}/spritesheet_skin_ice.json",
+        )
+        skin_manifest = json.loads((asset_dir / "spritesheet_skin_ice.json").read_text(encoding="utf-8"))
+        self.assertEqual(skin_manifest["meta"]["image"], "spritesheet_skin_ice.png")
+        self.assertEqual(skin_manifest["animations"], body_normal["manifest"]["animations"])
+        with (
+            Image.open(asset_dir / "sprite_base.png") as orig_base,
+            Image.open(asset_dir / "sprite_base_skin_ice.png") as skin_base,
+            Image.open(asset_dir / "spritesheet.png") as orig_sheet,
+            Image.open(asset_dir / "spritesheet_skin_ice.png") as skin_sheet,
+        ):
+            self.assertEqual(skin_base.size, orig_base.size)
+            self.assertEqual(skin_sheet.size, orig_sheet.size)
+            _assert_strict_binary_alpha(self, skin_base)
+            _assert_strict_binary_alpha(self, skin_sheet)
+            self.assertTrue(np.array_equal(np.asarray(skin_base)[..., 3], np.asarray(orig_base)[..., 3]))
+            self.assertTrue(np.array_equal(np.asarray(skin_sheet)[..., 3], np.asarray(orig_sheet)[..., 3]))
+
+        # 4) Custom indexed color_map swap via POST /api/pro/pixel-art/recolor.
+        first_non_black = next(c for c in body_normal["extracted_palette"] if c != "#000000")
+        resp_custom = self.client.post(
+            "/api/pro/pixel-art/recolor",
+            json={"asset_id": asset_id, "color_map": {first_non_black: "#ff0088"}},
+        )
+        self.assertEqual(resp_custom.status_code, 200)
+        custom_body = resp_custom.json()
+        self.assertIn("#ff0088", custom_body["target_palette"])
+        self.assertTrue(custom_body["skin_id"].startswith("custom_"))
+
+        # 5) Validation errors return HTTP 400 cleanly.
+        bad_strength = self.client.post(
+            "/api/pro/pixel-art/process",
+            files={"file": ("hero.png", png_bytes, "image/png")},
+            data={"resolution": "32", "remove_bg": "false", "generate_normal_map": "true", "normal_strength": "50.0"},
+        )
+        self.assertEqual(bad_strength.status_code, 400)
+
+        for bad_payload in (
+            {"asset_id": "../etc", "preset": "fire"},
+            {"asset_id": "00000000-0000-0000-0000-000000000000", "preset": "fire"},
+            {"asset_id": asset_id, "preset": "unknown_skin"},
+            {"asset_id": asset_id, "color_map": {"#nothex": "#ffffff"}},
+            {"asset_id": asset_id},
+        ):
+            with self.subTest(payload=bad_payload):
+                resp_bad = self.client.post("/api/pro/pixel-art/recolor", json=bad_payload)
+                self.assertEqual(resp_bad.status_code, 400)
 
 
 if __name__ == "__main__":
