@@ -9,12 +9,15 @@ from typing import Any, Callable, Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 
+from pro_studio.api.humanoid_routes import execute_humanoid_request
+from pro_studio.api.humanoid_schemas import HumanoidGenerateRequest, HumanoidGenerateResponse
 from pro_studio.application.dtos import (
     GameCreatureCommand,
     GeneratePromptCommand,
     GenerateTurnaroundCommand,
 )
 from pro_studio.application.use_cases.generate_game_creature import GameCreatureUseCase
+from pro_studio.application.use_cases.generate_humanoid import GenerateHumanoidUseCase
 from pro_studio.application.use_cases.generate_prompt import (
     GeneratePromptUseCase,
     GenerateTurnaroundSheetUseCase,
@@ -82,6 +85,7 @@ def create_pro_router(
     progress: Any,
     logger: logging.Logger,
     status_provider: Callable[[], dict[str, Any]],
+    humanoid_uc: Optional[GenerateHumanoidUseCase] = None,
 ) -> APIRouter:
     """Build the isolated `/api/pro/*` router (namespaced away from Free's `/api/*`)."""
     router = APIRouter(prefix="/api/pro", tags=["pro"])
@@ -228,16 +232,19 @@ def create_pro_router(
         )
         return dto.to_dict()
 
-    @router.post("/game-humanoid")
-    def game_humanoid():
-        # Isolated placeholder: the modular humanoid pipeline belongs to Phase B2.
-        raise HTTPException(
-            status_code=501,
-            detail=str(
-                HumanoidPipelineNotAvailableError(
-                    "game_humanoid is reserved for Phase B2 (PRO_01_HUMANOID_MPFB2_SPEC); not implemented in B1."
-                )
-            ),
-        )
+    @router.post("/game-humanoid", response_model=HumanoidGenerateResponse)
+    async def game_humanoid(req: Optional[HumanoidGenerateRequest] = None):
+        if humanoid_uc is None:
+            raise HTTPException(
+                status_code=501,
+                detail=str(
+                    HumanoidPipelineNotAvailableError(
+                        "game_humanoid requires GenerateHumanoidUseCase (Phase B2 MPFB2)."
+                    )
+                ),
+            )
+        if req is None:
+            raise HTTPException(status_code=422, detail="Humanoid JSON payload is required.")
+        return await execute_humanoid_request(req, humanoid_uc=humanoid_uc, log=logger)
 
     return router

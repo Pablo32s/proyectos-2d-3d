@@ -24,10 +24,19 @@ ensure_free_submodule_on_path()
 
 from studio.infrastructure.web.api import create_app as create_free_app  # noqa: E402
 
+from pro_studio.api.auto_rig_routes import create_auto_rig_router  # noqa: E402
+from pro_studio.api.figurine_routes import create_figurine_router  # noqa: E402
 from pro_studio.api.humanoid_routes import create_humanoid_router  # noqa: E402
 from pro_studio.api.pro_routes import create_pro_router  # noqa: E402
 from pro_studio.api.pixel_art_routes import create_pixel_art_router  # noqa: E402
 from pro_studio.api.remove_bg_routes import create_remove_bg_router  # noqa: E402
+from pro_studio.api.svg_gen_routes import create_svg_gen_router  # noqa: E402
+from pro_studio.application.use_cases.auto_rig_creature import (  # noqa: E402
+    AutoRigCreatureUseCase,
+)
+from pro_studio.application.use_cases.build_figurine_prompt import (  # noqa: E402
+    BuildFigurinePromptUseCase,
+)
 from pro_studio.application.use_cases.generate_game_creature import GameCreatureUseCase  # noqa: E402
 from pro_studio.application.use_cases.generate_humanoid import (  # noqa: E402
     GenerateHumanoidUseCase,
@@ -36,11 +45,29 @@ from pro_studio.application.use_cases.generate_prompt import (  # noqa: E402
     GeneratePromptUseCase,
     GenerateTurnaroundSheetUseCase,
 )
+from pro_studio.application.use_cases.generate_svg import (  # noqa: E402
+    GenerateSvgUseCase,
+)
+from pro_studio.application.use_cases.prepare_figurine import (  # noqa: E402
+    PrepareFigurineUseCase,
+)
 from pro_studio.application.use_cases.process_pixel_art import (  # noqa: E402
     ProcessPixelArtUseCase,
 )
+from pro_studio.application.use_cases.recolor_pixel_art import (  # noqa: E402
+    RecolorPixelArtUseCase,
+)
 from pro_studio.application.use_cases.remove_background import (  # noqa: E402
     RemoveBackgroundUseCase,
+)
+from pro_studio.infrastructure.auto_rig_repository import (  # noqa: E402
+    FilesystemAutoRigRepository,
+)
+from pro_studio.infrastructure.figurine_blender_adapter import (  # noqa: E402
+    FigurineBlenderAdapter,
+)
+from pro_studio.infrastructure.figurine_repository import (  # noqa: E402
+    FilesystemFigurineRepository,
 )
 from pro_studio.infrastructure.free_adapters import (  # noqa: E402
     FreeHunyuanPaintAdapter,
@@ -58,12 +85,19 @@ from pro_studio.infrastructure.gemini_client import GeminiClient  # noqa: E402
 from pro_studio.infrastructure.humanoid_repository import FilesystemHumanoidRepository  # noqa: E402
 from pro_studio.infrastructure.logging_config import configure_pro_logger  # noqa: E402
 from pro_studio.infrastructure.mpfb2_blender_adapter import Mpfb2BlenderAdapter  # noqa: E402
+from pro_studio.infrastructure.wardrobe_catalog import FilesystemWardrobeCatalog  # noqa: E402
 from pro_studio.domain.pixel_art_ports import (  # noqa: E402
     DEFAULT_REMBG_MODEL,
     PIXEL_ART_REMBG_MODEL,
 )
 from pro_studio.infrastructure.pixel_art.bg_remover_adapter import (  # noqa: E402
     FreeForegroundRemoverAdapter,
+)
+from pro_studio.infrastructure.pixel_art.normal_map_generator import (  # noqa: E402
+    NormalMapGenerator,
+)
+from pro_studio.infrastructure.pixel_art.palette_recolorer import (  # noqa: E402
+    PaletteRecolorer,
 )
 from pro_studio.infrastructure.pixel_art.pixel_art_repository import (  # noqa: E402
     FilesystemPixelArtRepository,
@@ -78,6 +112,13 @@ from pro_studio.infrastructure.pixel_art.spritesheet_packer import (  # noqa: E4
 from pro_studio.infrastructure.remove_bg_repository import (  # noqa: E402
     FilesystemRemoveBgRepository,
 )
+from pro_studio.infrastructure.svg_gen.raster_to_svg import (  # noqa: E402
+    RasterToSvgVectorizer,
+)
+from pro_studio.infrastructure.svg_gen.svg_gen_repository import (  # noqa: E402
+    FilesystemSvgGenRepository,
+)
+from pro_studio.infrastructure.unirig_adapter import UniRigSubprocessAdapter  # noqa: E402
 from studio.infrastructure.progress import ProgressTracker  # noqa: E402
 
 UI_DIR: Path = (Path(__file__).resolve().parents[1] / "ui").resolve()
@@ -207,21 +248,48 @@ def create_pro_app(
         session_cache=rembg_session_cache,
         session_lock=rembg_session_lock,
     )
+    pixel_art_repo = FilesystemPixelArtRepository(resolved_pro_output)
+    pixel_art_recolorer = PaletteRecolorer()
     pixel_art_uc = ProcessPixelArtUseCase(
         background_remover=pixel_art_bg_remover,
         cleaner=PixelCleaner(),
         animator=ProceduralAnimator(),
         packer=SpriteSheetPacker(),
-        repository=FilesystemPixelArtRepository(resolved_pro_output),
+        repository=pixel_art_repo,
+        normal_map_generator=NormalMapGenerator(),
+        recolorer=pixel_art_recolorer,
         progress=progress,
+    )
+    pixel_art_recolor_uc = RecolorPixelArtUseCase(
+        recolorer=pixel_art_recolorer,
+        repository=pixel_art_repo,
     )
     remove_bg_uc = RemoveBackgroundUseCase(
         background_remover=remove_bg_remover,
         repository=FilesystemRemoveBgRepository(resolved_pro_output),
     )
+    svg_gen_uc = GenerateSvgUseCase(
+        vectorizer=RasterToSvgVectorizer(bg_remover=remove_bg_remover),
+        repository=FilesystemSvgGenRepository(resolved_pro_output),
+    )
+    wardrobe_catalog = FilesystemWardrobeCatalog(
+        extra_allowed_accessory_roots=(resolved_pro_output,),
+    )
     humanoid_uc = GenerateHumanoidUseCase(
-        generator=Mpfb2BlenderAdapter(),
+        generator=Mpfb2BlenderAdapter(wardrobe_root=wardrobe_catalog.wardrobe_root()),
         repository=FilesystemHumanoidRepository(resolved_pro_output),
+        wardrobe_catalog=wardrobe_catalog,
+    )
+    auto_rig_adapter = UniRigSubprocessAdapter()
+    auto_rig_uc = AutoRigCreatureUseCase(
+        auto_rig=auto_rig_adapter,
+        repository=FilesystemAutoRigRepository(resolved_pro_output),
+        default_timeout_seconds=auto_rig_adapter.default_timeout_s,
+    )
+    figurine_prompt_uc = BuildFigurinePromptUseCase()
+    figurine_prepare_uc = PrepareFigurineUseCase(
+        processor=FigurineBlenderAdapter(),
+        repository=FilesystemFigurineRepository(resolved_pro_output),
     )
 
     def _status_provider() -> dict[str, Any]:
@@ -234,6 +302,7 @@ def create_pro_app(
             ),
             "cpp_retopo_ready": bool(retopologizer.is_ready()),
             "pixel_art_ready": True,
+            "auto_rig_ready": bool(auto_rig_adapter.availability().available),
             "gemini_configured": bool(gemini.is_configured),
             "free_output_dir": str(resolved_free_output),
             "pro_output_dir": str(resolved_pro_output),
@@ -248,11 +317,13 @@ def create_pro_app(
             progress=progress,
             logger=pro_logger,
             status_provider=_status_provider,
+            humanoid_uc=humanoid_uc,
         )
     )
     app.include_router(
         create_pixel_art_router(
             pixel_art_uc=pixel_art_uc,
+            recolor_uc=pixel_art_recolor_uc,
             logger=pro_logger,
         )
     )
@@ -263,8 +334,27 @@ def create_pro_app(
         )
     )
     app.include_router(
+        create_svg_gen_router(
+            generate_svg_uc=svg_gen_uc,
+            logger=pro_logger,
+        )
+    )
+    app.include_router(
         create_humanoid_router(
             humanoid_uc=humanoid_uc,
+            logger=pro_logger,
+        )
+    )
+    app.include_router(
+        create_auto_rig_router(
+            auto_rig_uc=auto_rig_uc,
+            logger=pro_logger,
+        )
+    )
+    app.include_router(
+        create_figurine_router(
+            prompt_uc=figurine_prompt_uc,
+            prepare_uc=figurine_prepare_uc,
             logger=pro_logger,
         )
     )

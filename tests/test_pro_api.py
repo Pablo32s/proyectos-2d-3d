@@ -190,10 +190,21 @@ class ProAppRoutesTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 400)
 
-    def test_game_humanoid_is_reserved_501_placeholder(self) -> None:
-        response = self.client.post("/api/pro/game-humanoid")
-        self.assertEqual(response.status_code, 501)
-        self.assertIn("B2", response.json()["detail"])
+    def test_game_humanoid_is_wired_and_validates_payload(self) -> None:
+        missing_body = self.client.post("/api/pro/game-humanoid")
+        self.assertEqual(missing_body.status_code, 422)
+
+        bad_outfit = self.client.post(
+            "/api/pro/game-humanoid",
+            json={"outfit_preset": "nonexistent_pack", "height_m": 1.75},
+        )
+        self.assertEqual(bad_outfit.status_code, 400)
+
+        bad_hex = self.client.post(
+            "/api/pro/game-humanoid",
+            json={"primary_hex": "not-a-color"},
+        )
+        self.assertEqual(bad_hex.status_code, 400)
 
     def test_game_creature_requires_file(self) -> None:
         response = self.client.post("/api/pro/game-creature", data={"entity_type": "prop"})
@@ -294,6 +305,12 @@ class ProRoutesContractTests(unittest.TestCase):
                     data={"entity_type": "creature"},
                 )
                 self.assertEqual(response.status_code, expected_status)
+
+    def test_game_humanoid_returns_501_when_use_case_not_injected(self) -> None:
+        client = self._client_for(_FakeCreatureUseCase(result=_creature_dto()))
+        response = client.post("/api/pro/game-humanoid")
+        self.assertEqual(response.status_code, 501)
+        self.assertIn("B2", response.json()["detail"])
 
 
 if __name__ == "__main__":

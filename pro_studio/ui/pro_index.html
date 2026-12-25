@@ -132,6 +132,62 @@
     input[type="range"] { padding:4px 0; background:transparent; border:none; box-shadow:none; accent-color:var(--accent); }
     input[type="range"]:focus-visible { outline:2px solid var(--accent); outline-offset:2px; box-shadow:none; }
     .hm-status-row { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:12px; }
+    .color-row { display:grid; grid-template-columns:repeat(3, minmax(90px, 1fr)); gap:10px; margin-bottom:10px; }
+    .color-field { display:flex; flex-direction:column; gap:4px; font-size:.78rem; color:var(--muted); }
+    .color-picker-wrap { display:flex; align-items:center; gap:8px; background:var(--surface-2);
+      border:1px solid var(--border); border-radius:8px; padding:5px 8px; }
+    .color-picker-wrap input[type="color"] { width:32px; height:26px; padding:0; border:none; background:transparent; cursor:pointer; }
+    .color-picker-wrap output { font-family:ui-monospace, monospace; font-size:.78rem; color:var(--text); }
+    .pa-skins-panel { margin-top:14px; padding-top:14px; border-top:1px solid var(--border); }
+    .pa-skin-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; }
+    .pa-skin-head h3 { margin:0; font-size:.9rem; }
+    .pa-skin-presets { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:10px; }
+    .pa-skin-btn { display:inline-flex; align-items:center; gap:6px; padding:5px 10px; font-size:.78rem;
+      border-radius:999px; cursor:pointer; border:1px solid var(--border);
+      background:var(--surface-2); color:var(--text); transition:border-color .15s, background .15s; }
+    .pa-skin-btn:hover { border-color:var(--accent); }
+    .pa-skin-btn[aria-pressed="true"] { border-color:var(--accent); background:var(--accent); color:#fff; }
+    .pa-skin-btn:disabled { opacity:.5; cursor:not-allowed; }
+    .pa-skin-dots { display:inline-flex; gap:2px; }
+    .pa-skin-dot { width:8px; height:8px; border-radius:2px; border:1px solid rgba(255,255,255,.2); }
+    .pa-swatch-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(112px, 1fr)); gap:8px; margin:8px 0 10px; }
+    .pa-swatch-item { display:flex; align-items:center; justify-content:space-between; gap:6px;
+      padding:5px 8px; border-radius:8px; border:1px solid var(--border); background:var(--surface-2);
+      font-size:.74rem; color:var(--muted); font-family:ui-monospace, monospace; }
+    .pa-swatch-input { width:28px; height:24px; padding:0; border:1px solid var(--border);
+      border-radius:4px; background:transparent; cursor:pointer; flex:0 0 auto; }
+    .nobg-backdrop.bg-light { background:#f8fafc; color:#0f172a; }
+    .nobg-backdrop.bg-dark { background:#0f172a; color:#e2e8f0; }
+    .svg-gen-stage { display:flex; align-items:center; justify-content:center; min-height:260px; }
+    .svg-gen-preview { display:flex; align-items:center; justify-content:center; width:100%; }
+    .svg-gen-preview-svg { width:220px; height:220px; max-width:100%; max-height:320px; display:block; }
+    .svg-gen-color-bar { display:flex; flex-wrap:wrap; align-items:center; gap:10px; margin-top:12px; }
+    .svg-gen-palette-bar { margin-top:12px; padding-top:12px; border-top:1px solid var(--border); }
+    .svg-gen-palette-bar[hidden], .svg-gen-color-bar[hidden] { display:none; }
+    .fg-stack { display:flex; flex-direction:column; gap:18px; }
+    .fg-step-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:18px; align-items:start; }
+    .fg-prompt-box { min-height:176px; font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.82rem; line-height:1.5; }
+    .fg-checklist { margin:8px 0 0; padding-left:18px; color:var(--muted); font-size:.8rem; display:flex; flex-direction:column; gap:4px; }
+    .fg-gate-bar { margin-top:16px; padding-top:14px; border-top:1px solid var(--border); display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; }
+    .fg-gate-bar .check { margin-bottom:0; font-weight:600; }
+    .fg-step2-grid { transition:opacity .2s; }
+    .fg-step2-grid.fg-locked { opacity:.62; }
+    .fg-step2-grid.fg-unlocked > .card:first-child { border-color:rgba(59,130,246,.65); }
+    .fg-fieldset { border:none; margin:0; padding:0; min-width:0; }
+    .fg-field-label { font-size:.8rem; color:var(--muted); margin-bottom:6px; }
+    .fg-profile-toggle { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:10px; }
+    .fg-profile-btn { display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:10px 12px; border-radius:10px; cursor:pointer; border:1px solid var(--border); background:var(--surface-2); color:var(--text); text-align:left; font:inherit; transition:border-color .15s, background .15s, box-shadow .15s; }
+    .fg-profile-btn strong { font-size:.88rem; }
+    .fg-profile-btn span { font-size:.74rem; color:var(--muted); }
+    .fg-profile-btn:hover:not(:disabled) { border-color:#3d4c60; }
+    .fg-profile-btn[aria-pressed="true"] { border-color:var(--accent); background:rgba(59,130,246,.16); box-shadow:0 0 0 1px rgba(59,130,246,.35); }
+    .fg-profile-btn[aria-pressed="true"] span { color:#bfdbfe; }
+    .fg-profile-btn:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+    .fg-profile-btn:disabled { opacity:.55; cursor:not-allowed; }
+    .fg-base-box { padding:12px; border-radius:10px; border:1px solid var(--border); background:rgba(28,36,48,.55); margin-bottom:12px; }
+    .fg-base-box.fg-disabled { opacity:.55; }
+    .fg-notes-meta { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+    .fg-notes-meta small { font-size:.74rem; color:var(--muted); font-variant-numeric:tabular-nums; }
   </style>
 </head>
 <body>
@@ -161,6 +217,9 @@
     <button class="mode-tab" role="tab" id="tab-game_creature" data-mode="game_creature" aria-controls="panel-game_creature" aria-selected="true">
       <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-creature"></use></svg>Game Creature
     </button>
+    <button class="mode-tab" role="tab" id="tab-auto_rig" data-mode="auto_rig" aria-controls="panel-auto_rig" aria-selected="false">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-creature"></use></svg>Auto-Rig (UniRig)
+    </button>
     <button class="mode-tab" role="tab" id="tab-game_humanoid" data-mode="game_humanoid" aria-controls="panel-game_humanoid" aria-selected="false">
       <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Humanoid
     </button>
@@ -169,6 +228,12 @@
     </button>
     <button class="mode-tab" role="tab" id="tab-remove_bg" data-mode="remove_bg" aria-controls="panel-remove_bg" aria-selected="false">
       <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Remove BG
+    </button>
+    <button class="mode-tab" role="tab" id="tab-svg_gen" data-mode="svg_gen" aria-controls="panel-svg_gen" aria-selected="false">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>SVG Gen
+    </button>
+    <button class="mode-tab" role="tab" id="tab-print_figurine" data-mode="print_figurine" aria-controls="panel-print_figurine" aria-selected="false">
+      <svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-print"></use></svg>Print Figurine
     </button>
   </nav>
 
@@ -228,14 +293,71 @@
       </div>
     </section>
 
+    <section class="mode-panel" id="panel-auto_rig" role="tabpanel" aria-labelledby="tab-auto_rig" hidden>
+      <div class="mode-grid">
+        <div class="card">
+          <div class="hm-status-row">
+            <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-creature"></use></svg>Auto-Rig (UniRig) <span class="pill">B3</span></h2>
+            <span class="badge" id="ar-availability">UniRig: checking...</span>
+          </div>
+          <p class="hint">AI auto-rigging extension for non-human <code>game_creature</code> meshes. Runs <code>generate_skeleton</code> &rarr; <code>generate_skin</code> &rarr; <code>merge</code> in isolated sequential subprocesses (Python 3.11 venv) to release 12 GB VRAM / 15 GB RAM between stages.</p>
+          <div class="alert warn" id="ar-availability-note" role="status" hidden></div>
+          <form id="ar-form" method="post" enctype="multipart/form-data" action="/api/pro/auto-rig">
+            <label class="field">Creature mesh (.glb / .gltf / .obj / .fbx)
+              <input id="ar-mesh" name="mesh" type="file" accept=".glb,.gltf,.obj,.fbx" required />
+            </label>
+            <div class="row">
+              <label class="field">Target engine
+                <select id="ar-engine" name="target_engine">
+                  <option value="universal_glb" selected>Universal GLB (glTF 2.0)</option>
+                  <option value="godot">Godot 4</option>
+                  <option value="unity">Unity</option>
+                  <option value="unreal">Unreal Engine</option>
+                </select>
+              </label>
+              <label class="field">Seed
+                <input id="ar-seed" name="seed" type="number" min="0" step="1" value="42" />
+              </label>
+            </div>
+            <label class="check">
+              <input id="ar-keep-intermediates" name="keep_intermediates" type="checkbox" value="true" />
+              Keep intermediate FBX files (<code>*_skeleton.fbx</code>, <code>*_skin.fbx</code>)
+            </label>
+            <div class="actions">
+              <button class="btn" type="submit" id="ar-submit-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Auto-Rig Creature</button>
+            </div>
+          </form>
+          <div class="alert" id="ar-alert" role="alert" hidden></div>
+          <div class="progress" id="ar-progress" hidden>
+            <div class="progress-track"><div class="progress-fill" id="ar-progress-fill"></div></div>
+            <div class="progress-meta"><span id="ar-progress-stage">Running UniRig...</span><span>GPU / subprocess</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-check"></use></svg>Rigged export &amp; stats</h2>
+          <p class="hint">Outputs are persisted under <code>outputs/pro/auto-rig/&lt;uuid&gt;/</code>. Exports deform bones with <code>JOINTS_0</code>/<code>WEIGHTS_0</code> (top-4 normalized) ready for Godot 4, Unity, or Unreal.</p>
+          <div class="placeholder" id="ar-empty">Upload a non-human creature mesh and press Auto-Rig Creature...</div>
+          <div class="result" id="ar-result" hidden>
+            <div class="stats" id="ar-stats"></div>
+            <div class="downloads">
+              <a id="ar-download-glb" href="#" download="creature_rigged.glb"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>Rigged .glb</a>
+              <a id="ar-download-skeleton" href="#" download="skeleton.fbx" hidden><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>skeleton.fbx</a>
+              <a id="ar-download-skin" href="#" download="skin.fbx" hidden><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>skin.fbx</a>
+            </div>
+            <p class="hint" id="ar-warnings" role="status" hidden style="margin-top:8px;"></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section class="mode-panel" id="panel-game_humanoid" role="tabpanel" aria-labelledby="tab-game_humanoid" hidden>
       <div class="mode-grid">
         <div class="card">
           <div class="hm-status-row">
-            <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Humanoid <span class="pill">B2 Phase 1</span></h2>
+            <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Humanoid <span class="pill">B2 Phase 2</span></h2>
             <span class="badge" id="hm-availability">MPFB2: checking...</span>
           </div>
-          <p class="hint">Parametric body &amp; built-in MPFB2 rig generated in headless Blender 5.2 (feet grounded at <code>Z = 0</code>, exact metric height). Modular clothing and hair packs are planned for Phase 2.</p>
+          <p class="hint">Modular MPFB2 character generator in headless Blender 5.2 (feet grounded at <code>Z = 0</code>, exact metric height, <code>Surface Deform</code> + <code>Data Transfer</code> clothing/hair, RGB Color ID masks, <code>cloth_pin</code>, and bone sockets).</p>
           <form id="hm-form">
             <div class="row">
               <label class="field">
@@ -268,6 +390,47 @@
               </label>
             </div>
             <div class="row">
+              <label class="field">Outfit pack
+                <select id="hm-outfit" name="outfit_preset">
+                  <option value="none" selected>None (body only)</option>
+                  <option value="sport_kit">Sport Kit</option>
+                  <option value="tactical">Tactical Gear (with Cape)</option>
+                  <option value="casual">Casual Streetwear</option>
+                </select>
+              </label>
+              <label class="field">Hair pack
+                <select id="hm-hair" name="hair_preset">
+                  <option value="none" selected>None (no hair)</option>
+                  <option value="short">Short Hair</option>
+                  <option value="ponytail">Ponytail</option>
+                </select>
+              </label>
+            </div>
+            <div class="color-row">
+              <label class="color-field">Primary (R)
+                <span class="color-picker-wrap">
+                  <input id="hm-primary-hex" name="primary_hex" type="color" value="#2563EB" />
+                  <output id="hm-primary-hex-val" for="hm-primary-hex">#2563EB</output>
+                </span>
+              </label>
+              <label class="color-field">Secondary (G)
+                <span class="color-picker-wrap">
+                  <input id="hm-secondary-hex" name="secondary_hex" type="color" value="#F8FAFC" />
+                  <output id="hm-secondary-hex-val" for="hm-secondary-hex">#F8FAFC</output>
+                </span>
+              </label>
+              <label class="color-field">Accent (B)
+                <span class="color-picker-wrap">
+                  <input id="hm-accent-hex" name="accent_hex" type="color" value="#F59E0B" />
+                  <output id="hm-accent-hex-val" for="hm-accent-hex">#F59E0B</output>
+                </span>
+              </label>
+            </div>
+            <label class="check">
+              <input id="hm-bake-colors" name="bake_team_colors" type="checkbox" />
+              Bake team colors into albedo (off = export RGB Color ID mask in <code>.glb</code>)
+            </label>
+            <div class="row">
               <label class="field">Rig type
                 <select id="hm-rig" name="rig_type">
                   <option value="game_engine" selected>Game Engine (53 bones)</option>
@@ -285,13 +448,33 @@
               </label>
             </div>
             <p class="hint" id="hm-rig-hint" hidden></p>
+            <details class="adv">
+              <summary>Socket accessories (head, spine_03, hand_r)</summary>
+              <div class="row">
+                <label class="field">Head socket
+                  <select id="hm-socket-head" name="socket_head">
+                    <option value="">None</option>
+                  </select>
+                </label>
+                <label class="field">Spine 03 socket
+                  <select id="hm-socket-spine_03" name="socket_spine_03">
+                    <option value="">None</option>
+                  </select>
+                </label>
+                <label class="field">Right hand socket
+                  <select id="hm-socket-hand_r" name="socket_hand_r">
+                    <option value="">None</option>
+                  </select>
+                </label>
+              </div>
+            </details>
             <label class="check">
               <input id="hm-export-fbx" name="export_fbx" type="checkbox" />
               Also export FBX (<code>humanoid.fbx</code>)
             </label>
             <div class="actions">
               <button class="btn" type="submit" id="hm-generate-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-humanoid"></use></svg>Generate Humanoid</button>
-              <button class="btn secondary" type="button" id="hm-reset-btn">Reset sliders</button>
+              <button class="btn secondary" type="button" id="hm-reset-btn">Reset</button>
             </div>
           </form>
           <div class="alert" id="hm-alert" role="alert" hidden></div>
@@ -381,6 +564,13 @@
             </div>
             <div class="check-grid">
               <label class="check"><input id="pa-static-only" name="static_only" type="checkbox" value="true" />Static sprite only (no animations)</label>
+              <label class="check"><input id="pa-normal-map" name="generate_normal_map" type="checkbox" value="true" />Generate 2D Normal Map (<code>*_normal.png</code>)</label>
+            </div>
+            <div class="row" id="pa-normal-options">
+              <label class="field">Normal map strength (0.2–8.0)
+                <input id="pa-normal-strength" name="normal_strength" type="number" min="0.2" max="8.0" step="0.2" value="2.0" disabled />
+              </label>
+              <label class="check" style="align-self:end;"><input id="pa-normal-invert-y" name="normal_invert_y" type="checkbox" value="true" disabled />Invert Y (DirectX)</label>
             </div>
             <div class="check-grid">
               <label class="check"><input id="pa-anim-idle" type="checkbox" checked />idle (4 fps)</label>
@@ -409,17 +599,51 @@
               </figure>
               <figure>
                 <img id="pa-base" class="pixel-canvas pixel-zoom" alt="Clean base sprite preview" />
-                <figcaption>sprite_base.png</figcaption>
+                <figcaption id="pa-base-caption">sprite_base.png</figcaption>
+              </figure>
+              <figure id="pa-normal-figure" hidden>
+                <img id="pa-normal-base" class="pixel-canvas pixel-zoom" alt="2D Normal map preview" />
+                <figcaption>sprite_base_normal.png</figcaption>
               </figure>
             </div>
-            <label class="field" style="margin-top:12px;">Animation
-              <select id="pa-animation" aria-label="Preview animation"></select>
-            </label>
+            <div class="row" style="margin-top:12px;">
+              <label class="field">Animation
+                <select id="pa-animation" aria-label="Preview animation"></select>
+              </label>
+              <label class="field">Preview map
+                <select id="pa-preview-layer" aria-label="Preview map layer" disabled>
+                  <option value="albedo" selected>Albedo sprite</option>
+                  <option value="normal">2D Normal map</option>
+                </select>
+              </label>
+            </div>
             <div class="stats" id="pa-stats"></div>
             <div class="downloads">
-              <a id="pa-download-base" href="#" download="sprite_base.png"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>sprite_base.png</a>
-              <a id="pa-download-sheet" href="#" download="spritesheet.png"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>spritesheet.png</a>
-              <a id="pa-download-json" href="#" download="spritesheet.json"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>spritesheet.json</a>
+              <a id="pa-download-base" href="#" download="sprite_base.png"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg><span id="pa-download-base-label">sprite_base.png</span></a>
+              <a id="pa-download-sheet" href="#" download="spritesheet.png"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg><span id="pa-download-sheet-label">spritesheet.png</span></a>
+              <a id="pa-download-json" href="#" download="spritesheet.json"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg><span id="pa-download-json-label">spritesheet.json</span></a>
+              <a id="pa-download-base-normal" href="#" download="sprite_base_normal.png" hidden><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>sprite_base_normal.png</a>
+              <a id="pa-download-sheet-normal" href="#" download="spritesheet_normal.png" hidden><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>spritesheet_normal.png</a>
+            </div>
+            <div class="pa-skins-panel" id="pa-skins-section">
+              <div class="pa-skin-head">
+                <h3>Skins 2D &mdash; Indexed Palette Recolor</h3>
+                <span class="badge ok" id="pa-skin-active-badge">Base</span>
+              </div>
+              <p class="hint">One-click indexed palette swapping preserving binary alpha and exact dimensions.</p>
+              <div class="pa-skin-presets" id="pa-skin-presets"></div>
+              <div class="check-grid">
+                <label class="check"><input id="pa-skin-preserve-outline" type="checkbox" checked />Preserve <code>#000000</code> outline</label>
+              </div>
+              <details class="adv" id="pa-custom-swap-details">
+                <summary>Custom indexed color swap</summary>
+                <div class="pa-swatch-grid" id="pa-palette-swatches"></div>
+                <div class="actions">
+                  <button class="btn secondary" type="button" id="pa-apply-custom-skin">Apply Color Swap</button>
+                  <button class="btn secondary" type="button" id="pa-reset-swatches">Reset Swatches</button>
+                </div>
+              </details>
+              <div class="alert" id="pa-skin-alert" role="alert" hidden></div>
             </div>
           </div>
         </div>
@@ -489,6 +713,337 @@
         </div>
       </div>
     </section>
+
+    <section class="mode-panel" id="panel-svg_gen" role="tabpanel" aria-labelledby="tab-svg_gen" hidden>
+      <div class="mode-grid">
+        <div class="card">
+          <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>SVG Gen &mdash; Raster to SVG</h2>
+          <p class="hint">100% CPU-only vectorization for icons and flat logos (PNG/JPG/WebP &rarr; clean web-ready <code>.svg</code>). Zero model downloads, zero GPU VRAM.</p>
+          <form id="svgg-form" method="post" enctype="multipart/form-data" action="/api/pro/svg-gen/generate">
+            <label class="field">Raster image (PNG/JPG/WebP)
+              <input id="svgg-file" name="image" type="file" accept="image/png,image/jpeg,image/webp,image/*" required />
+            </label>
+            <div class="row">
+              <label class="field">Mode
+                <select id="svgg-mode" name="mode">
+                  <option value="mono_icon" selected>Mono Icon</option>
+                  <option value="multicolor">Multicolor</option>
+                  <option value="outline">Outline</option>
+                </select>
+              </label>
+              <label class="field">viewBox preset
+                <select id="svgg-viewbox" name="viewbox_preset">
+                  <option value="icon_24" selected>24x24</option>
+                  <option value="icon_32">32x32</option>
+                  <option value="icon_64">64x64</option>
+                  <option value="original">Original</option>
+                </select>
+              </label>
+            </div>
+            <label class="check">
+              <input id="svgg-remove-bg" name="remove_bg" type="checkbox" value="true" checked />
+              Remove background before tracing
+            </label>
+            <label class="field">
+              <span class="slider-head"><span>Simplification tolerance</span><output id="svgg-simplify-val" for="svgg-simplify">1.0</output></span>
+              <input id="svgg-simplify" name="simplify_tolerance" type="range" min="0" max="10" step="0.1" value="1.0" />
+            </label>
+            <div id="svgg-mono-controls">
+              <label class="check">
+                <input id="svgg-use-current-color" name="use_current_color" type="checkbox" value="true" checked />
+                Use <code>currentColor</code> (themeable CSS icon)
+              </label>
+              <label class="field">
+                <span class="slider-head"><span>Threshold</span><output id="svgg-threshold-val" for="svgg-threshold">128</output></span>
+                <input id="svgg-threshold" name="threshold" type="range" min="1" max="254" step="1" value="128" />
+              </label>
+              <label class="check">
+                <input id="svgg-invert" name="invert" type="checkbox" value="true" />
+                Invert foreground mask
+              </label>
+              <div id="svgg-interior-controls">
+                <label class="field">Interior details
+                  <select id="svgg-interior-mode" name="interior_mode">
+                    <option value="silhouette" selected>Silhouette only</option>
+                    <option value="luma_cutout">Luma cutout</option>
+                    <option value="color_edges">Color edges (RGB)</option>
+                  </select>
+                </label>
+                <label class="field" id="svgg-detail-threshold-field" hidden>
+                  <span class="slider-head"><span>Detail sensitivity</span><output id="svgg-detail-threshold-val" for="svgg-detail-threshold">0.50</output></span>
+                  <input id="svgg-detail-threshold" name="detail_threshold" type="range" min="0.05" max="0.95" step="0.01" value="0.50" />
+                </label>
+                <label class="field" id="svgg-cutout-width-field" hidden>
+                  <span class="slider-head"><span>Cutout width (px)</span><output id="svgg-cutout-width-val" for="svgg-cutout-width">2.0 px</output></span>
+                  <input id="svgg-cutout-width" name="cutout_width_px" type="range" min="0.5" max="12" step="0.5" value="2.0" />
+                </label>
+              </div>
+            </div>
+            <div id="svgg-outline-controls" hidden>
+              <label class="field">
+                <span class="slider-head"><span>Stroke width</span><output id="svgg-stroke-width-val" for="svgg-stroke-width">2.0 px</output></span>
+                <input id="svgg-stroke-width" name="stroke_width" type="range" min="0.5" max="12" step="0.5" value="2.0" />
+              </label>
+            </div>
+            <div id="svgg-multicolor-controls" hidden>
+              <div class="row">
+                <label class="field">Colors
+                  <select id="svgg-color-count" name="color_count">
+                    <option value="auto" selected>Auto (2&ndash;12)</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                    <option value="4">4</option>
+                    <option value="5">5</option>
+                    <option value="6">6</option>
+                    <option value="7">7</option>
+                    <option value="8">8</option>
+                    <option value="9">9</option>
+                    <option value="10">10</option>
+                    <option value="11">11</option>
+                    <option value="12">12</option>
+                  </select>
+                </label>
+                <label class="check" style="align-self:end;">
+                  <input id="svgg-use-css-vars" name="use_css_vars" type="checkbox" value="true" />
+                  CSS Variables (<code>--icon-cN</code>)
+                </label>
+              </div>
+            </div>
+            <details class="adv">
+              <summary>Advanced vectorization options</summary>
+              <div class="row">
+                <label class="field">Min area speckle filter (px)
+                  <input id="svgg-min-area" name="min_area_px" type="number" min="1" max="10000" step="1" value="16" />
+                </label>
+                <label class="field">Coordinate precision (decimals)
+                  <input id="svgg-precision" name="precision" type="number" min="0" max="4" step="1" value="2" />
+                </label>
+              </div>
+            </details>
+            <div class="actions">
+              <button class="btn" type="submit" id="svgg-submit-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Generate SVG</button>
+            </div>
+          </form>
+          <div class="alert" id="svgg-alert" role="alert" hidden></div>
+          <div class="progress" id="svgg-progress" hidden>
+            <div class="progress-track"><div class="progress-fill" id="svgg-progress-fill"></div></div>
+            <div class="progress-meta"><span id="svgg-progress-stage">Vectorizing...</span><span>CPU</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="hm-status-row">
+            <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-check"></use></svg>Live SVG preview</h2>
+            <span class="badge" id="svgg-backend-badge" hidden></span>
+          </div>
+          <p class="hint">Preview against light, dark, or checker backdrops. Live color edits apply directly in the DOM and are included in Copy &amp; Download.</p>
+          <div class="alert warn" id="svgg-warning" role="status" hidden></div>
+          <div class="placeholder" id="svgg-empty">Upload an image and press Generate SVG...</div>
+          <div class="result" id="svgg-result" hidden>
+            <div class="nobg-bg-bar" id="svgg-bg-switcher" role="group" aria-label="SVG preview backdrop">
+              <span>Backdrop:</span>
+              <button type="button" class="nobg-bg-btn" data-bg="checker" aria-pressed="true">Checker</button>
+              <button type="button" class="nobg-bg-btn" data-bg="light" aria-pressed="false">Light</button>
+              <button type="button" class="nobg-bg-btn" data-bg="dark" aria-pressed="false">Dark</button>
+            </div>
+            <div id="svgg-backdrop" class="nobg-backdrop svg-gen-stage checker-bg">
+              <div id="svgg-preview" class="svg-gen-preview" aria-label="Generated SVG preview"></div>
+            </div>
+            <div class="svg-gen-color-bar" id="svgg-current-color-bar" hidden>
+              <label class="color-field">Preview <code>currentColor</code>
+                <span class="color-picker-wrap">
+                  <input id="svgg-preview-color" type="color" value="#3b82f6" />
+                  <output id="svgg-preview-color-val" for="svgg-preview-color">#3B82F6</output>
+                </span>
+              </label>
+              <span class="hint" id="svgg-preview-color-hint" hidden>Regenerate with <code>currentColor</code> enabled to tint this icon live.</span>
+            </div>
+            <div class="svg-gen-palette-bar" id="svgg-palette-bar" hidden>
+              <div class="pa-skin-head">
+                <h3>Detected palette (live DOM swatches)</h3>
+                <button type="button" class="btn secondary" id="svgg-reset-colors">Reset colors</button>
+              </div>
+              <div class="pa-swatch-grid" id="svgg-swatches"></div>
+            </div>
+            <div class="stats" id="svgg-stats"></div>
+            <div class="actions">
+              <button type="button" class="btn secondary" id="svgg-copy-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-copy"></use></svg><span data-copy-label>Copy &lt;svg&gt;</span></button>
+              <a id="svgg-download" class="btn" href="#" download="icon.svg" style="display:inline-flex;align-items:center;gap:8px;border-radius:8px;padding:10px 16px;font-size:.88rem;font-weight:600;background:var(--accent);color:#fff;text-decoration:none;"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-download"></use></svg>Download .svg</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="mode-panel" id="panel-print_figurine" role="tabpanel" aria-labelledby="tab-print_figurine" hidden>
+      <div class="fg-stack">
+        <div class="card" id="fg-step1-card">
+          <div class="hm-status-row">
+            <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Step 1 &middot; Mandatory 2D Reference Prompt <span class="pill">B3</span></h2>
+            <span class="badge" id="fg-blender-badge">Blender: checking...</span>
+          </div>
+          <p class="hint">Generate a clean, orthographic 2D reference prompt before creating your 3D base mesh. Use the prompt in your 2D generator, convert the reference into a <code>.glb</code> or <code>.obj</code> mesh, then confirm below to unlock Step 2.</p>
+          <div class="alert warn" id="fg-availability-note" role="status" hidden></div>
+          <div class="fg-step-grid">
+            <form id="fg-prompt-form">
+              <div class="row">
+                <label class="field">View mode
+                  <select id="fg-view-mode" name="view_mode">
+                    <option value="turnaround_2x2" selected>2x2 Orthographic Turnaround (Recommended)</option>
+                    <option value="single_front">Single Full-Body Front View</option>
+                  </select>
+                </label>
+                <label class="field">Sculpt style
+                  <select id="fg-style" name="style">
+                    <option value="resin_1_7" selected>1:7 Semi-Realistic Collectible Resin Figurine</option>
+                    <option value="animated_3d">Semi-Realistic 3D Animated Film Sculpt</option>
+                  </select>
+                </label>
+              </div>
+              <div class="row">
+                <label class="field">Subject scope
+                  <select id="fg-subject-scope" name="subject_scope">
+                    <option value="single_subject" selected>Single Main Subject</option>
+                    <option value="isolate_left">Isolate Left Subject Only</option>
+                    <option value="isolate_right">Isolate Right Subject Only</option>
+                    <option value="merged_group">Merged Group (Single Solid Volume)</option>
+                  </select>
+                </label>
+                <label class="field">Pose mode
+                  <select id="fg-pose-mode" name="pose_mode">
+                    <option value="compact_print_friendly" selected>Compact Print-Friendly Pose</option>
+                    <option value="keep_reference_pose">Keep Reference Pose (Reinforced)</option>
+                  </select>
+                </label>
+              </div>
+              <label class="check">
+                <input id="fg-complete-lower" name="complete_cropped_lower" type="checkbox" checked />
+                Naturally complete cropped legs &amp; grounded footwear
+              </label>
+              <label class="field">
+                <span class="fg-notes-meta"><span>Optional notes (clothing, accessories, details)</span><small id="fg-notes-count">0 / 240</small></span>
+                <textarea id="fg-extra-notes" name="extra_notes" maxlength="240" rows="2" placeholder="e.g. wearing glasses, denim jacket, holding a small coffee cup close to chest"></textarea>
+              </label>
+              <div class="actions">
+                <button class="btn" type="submit" id="fg-build-prompt-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-sparkle"></use></svg>Generate Prompt</button>
+              </div>
+              <div class="alert" id="fg-prompt-alert" role="alert" hidden></div>
+            </form>
+            <div>
+              <label class="field">Generated English 2D prompt
+                <textarea id="fg-prompt-output" class="fg-prompt-box" readonly placeholder="Click Generate Prompt or adjust options..."></textarea>
+              </label>
+              <div class="actions">
+                <button class="btn secondary" type="button" id="fg-copy-prompt-btn" disabled><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-copy"></use></svg><span data-copy-label>Copy Prompt</span></button>
+              </div>
+              <ul class="fg-checklist" id="fg-checklist" aria-label="2D reference checklist"></ul>
+            </div>
+          </div>
+          <div class="fg-gate-bar">
+            <label class="check">
+              <input id="fg-step1-confirm" type="checkbox" />
+              I generated the clean 2D reference and 3D base mesh (<code>.glb</code> / <code>.obj</code>) &mdash; unlock Step 2
+            </label>
+            <span class="badge warn" id="fg-gate-badge">Step 2 locked</span>
+          </div>
+        </div>
+
+        <div class="mode-grid fg-step2-grid fg-locked" id="fg-step2-section">
+          <div class="card">
+            <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-print"></use></svg>Step 2 &middot; 3D Print Preparation</h2>
+            <p class="hint">Scale to exact millimeters, add optional luminance surface relief, run watertight Voxel Remesh, and attach a circular plinth in headless Blender.</p>
+            <div class="alert warn" id="fg-step2-lock-note" role="status">Complete Step 1 and check the confirmation box above to unlock 3D Print Preparation.</div>
+            <form id="fg-prepare-form" method="post" enctype="multipart/form-data" action="/api/pro/figurine/prepare">
+              <fieldset class="fg-fieldset" id="fg-step2-fieldset" disabled>
+                <label class="field">3D base mesh (<code>.glb</code> / <code>.obj</code>)
+                  <input id="fg-file" name="file" type="file" accept=".glb,.obj" required />
+                </label>
+                <p class="hint" id="fg-upload-hint" style="margin-top:-6px;">Accepted formats: <code>.glb</code>, <code>.obj</code> (up to 100 MB).</p>
+
+                <div class="fg-field-label" id="fg-profile-label">Printer profile</div>
+                <div class="fg-profile-toggle" id="fg-profile-toggle" role="group" aria-labelledby="fg-profile-label">
+                  <button type="button" class="fg-profile-btn" data-profile="sla_resin" aria-pressed="true">
+                    <strong>Resin (SLA)</strong>
+                    <span id="fg-profile-sub-sla_resin">120 mm &middot; crisp detail &middot; 3.5 mm base</span>
+                  </button>
+                  <button type="button" class="fg-profile-btn" data-profile="fdm_filament" aria-pressed="false">
+                    <strong>Filament (FDM)</strong>
+                    <span id="fg-profile-sub-fdm_filament">160 mm &middot; 0.4 mm nozzle &middot; 5.0 mm base</span>
+                  </button>
+                </div>
+                <input id="fg-printer-profile" name="printer_profile" type="hidden" value="sla_resin" />
+                <p class="hint" id="fg-profile-hint">Fine Voxel Remesh (0.18&ndash;0.25 mm), subtle texture relief, thin circular plinth.</p>
+
+                <div class="row">
+                  <label class="field">Target height (mm)
+                    <input id="fg-height" name="target_height_mm" type="number" min="50" max="300" step="1" value="120" required />
+                  </label>
+                  <label class="field">
+                    <span class="slider-head"><span>Relief strength</span><output id="fg-relief-val" for="fg-relief">0.35</output></span>
+                    <input id="fg-relief" name="relief_strength" type="range" min="0" max="1" step="0.05" value="0.35" />
+                  </label>
+                </div>
+
+                <div class="fg-base-box" id="fg-base-box">
+                  <label class="check" style="margin-bottom:10px;">
+                    <input id="fg-add-base" name="add_base" type="checkbox" checked />
+                    Add circular display base at <code>Z = 0</code>
+                  </label>
+                  <div class="row" id="fg-base-controls">
+                    <label class="field" style="margin-bottom:0;">Base mode
+                      <select id="fg-base-mode" name="base_mode">
+                        <option value="merged" selected>Merged Plinth (Single STL)</option>
+                        <option value="separate">Separate Base (figurine.stl + base.stl)</option>
+                      </select>
+                    </label>
+                    <label class="field" style="margin-bottom:0;">Base thickness (mm)
+                      <input id="fg-base-thickness" name="base_thickness_mm" type="number" min="1.5" max="25" step="0.5" value="3.5" />
+                    </label>
+                  </div>
+                </div>
+
+                <details class="adv">
+                  <summary>Advanced print options (base diameter, 3MF)</summary>
+                  <div class="row">
+                    <label class="field">Base diameter override (mm, optional)
+                      <input id="fg-base-diameter" name="base_diameter_mm" type="number" min="20" max="320" step="1" placeholder="Auto (footprint + margin)" />
+                    </label>
+                    <label class="check" style="align-self:end;">
+                      <input id="fg-export-3mf" name="export_3mf" type="checkbox" value="true" />
+                      Also export <code>figurine.3mf</code>
+                    </label>
+                  </div>
+                </details>
+
+                <div class="actions">
+                  <button class="btn" type="submit" id="fg-prepare-btn"><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-print"></use></svg>Generate STL</button>
+                  <button class="btn secondary" type="button" id="fg-reset-btn">Reset profile defaults</button>
+                </div>
+              </fieldset>
+            </form>
+            <div class="alert" id="fg-prepare-alert" role="alert" hidden></div>
+            <div class="progress" id="fg-progress" hidden>
+              <div class="progress-track"><div class="progress-fill" id="fg-progress-fill"></div></div>
+              <div class="progress-meta"><span id="fg-progress-stage">Preparing print-ready figurine in Blender...</span><span>CPU / Blender</span></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="hm-status-row">
+              <h2><svg class="icon" aria-hidden="true"><use href="/pro-static/sprite.svg#icon-check"></use></svg>Print metrics &amp; downloads</h2>
+              <span class="badge" id="fg-manifold-badge" hidden></span>
+            </div>
+            <p class="hint">Outputs are persisted under <code>outputs/pro/figurines/&lt;uuid&gt;/</code>. Inspect dimensions, volume, triangle count, and manifold status before slicing.</p>
+            <div class="placeholder" id="fg-empty">Complete Step 1, upload a <code>.glb</code> or <code>.obj</code> mesh, and press Generate STL...</div>
+            <div class="result" id="fg-result" hidden>
+              <div class="stats" id="fg-stats"></div>
+              <div class="alert warn" id="fg-warnings" role="status" hidden></div>
+              <div class="downloads" id="fg-downloads"></div>
+              <p class="hint" id="fg-job-meta" style="margin-top:8px;"></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <script>
@@ -522,5 +1077,8 @@
   <script src="/pro-static/pixel_art.js" defer></script>
   <script src="/pro-static/remove_bg.js" defer></script>
   <script src="/pro-static/humanoid.js" defer></script>
+  <script src="/pro-static/auto_rig.js" defer></script>
+  <script src="/pro-static/svg_gen.js" defer></script>
+  <script src="/pro-static/figurine.js" defer></script>
 </body>
 </html>

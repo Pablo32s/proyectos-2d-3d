@@ -1,0 +1,36 @@
+# Submódulo y salidas generadas
+hunyuan3d-local-studio/
+outputs/
+
+# Entornos, dependencias y cachés
+.venv/
+venv/
+node_modules/
+dist/
+build/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.pyc
+
+# Assets pesados (3D, imágenes, video, pesos de IA y comprimidos)
+*.glb
+*.gltf
+*.fbx
+*.obj
+*.stl
+*.blend*
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.mp4
+*.onnx
+*.pt
+*.pth
+*.safetensors
+*.bin
+*.zip
+*.tar.gz
